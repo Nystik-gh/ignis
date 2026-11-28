@@ -23,6 +23,11 @@ const TOO_MANY_STREAMS = {
   code: "too-many-streams",
 };
 
+const CONNECT_REFUSED = {
+  error: "Ignis does not proxy CONNECT requests.",
+  code: "method-not-allowed",
+};
+
 let openStreams = 0;
 
 const STREAM_HEADERS = {
@@ -89,6 +94,10 @@ router.post("/", async (req, res) => {
 
   if (!url) {
     return res.status(400).json({ error: "Missing url" });
+  }
+
+  if (typeof method === "string" && method.toUpperCase() === "CONNECT") {
+    return res.status(405).json(CONNECT_REFUSED);
   }
 
   const upstreamAbort = new AbortController();

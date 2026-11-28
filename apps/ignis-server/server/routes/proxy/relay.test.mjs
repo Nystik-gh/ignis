@@ -313,6 +313,13 @@ describe("a failed relay", () => {
         return;
       }
 
+      if (req.url === "/switch") {
+        res.socket.write(
+          "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n",
+        );
+        return;
+      }
+
       res.writeHead(302, { Location: "/loop" });
       res.end();
     });
@@ -356,6 +363,13 @@ describe("a failed relay", () => {
       code: "decode-failed",
     });
   });
+
+  it("rejects a 101 answer with upstream-upgrade", async () => {
+    await expect(relay(`${upstreamOrigin}/switch`)).rejects.toMatchObject({
+      statusCode: 502,
+      code: "upstream-upgrade",
+    });
+  }, 2000);
 
   it("rejects a connection reset mid-body with its errno and the fixed message", async () => {
     await expect(relay(`${upstreamOrigin}/reset`)).rejects.toMatchObject({

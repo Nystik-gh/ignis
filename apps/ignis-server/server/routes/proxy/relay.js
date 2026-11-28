@@ -134,6 +134,16 @@ function requestOnce(
       req.destroy(timedOut);
     });
 
+    req.on("upgrade", (_, socket) => {
+      socket.destroy();
+      reject(
+        httpError(502, "Upstream switched protocols", {
+          code: "upstream-upgrade",
+          expose: true,
+        }),
+      );
+    });
+
     req.on("error", (e) => reject(connectionError(e)));
 
     if (hasBody) {

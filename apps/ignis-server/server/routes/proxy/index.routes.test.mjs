@@ -322,6 +322,16 @@ describe("proxy guard responses", () => {
     expect(res.status).toBe(400);
     expect(body.code).toBeUndefined();
   });
+
+  it("refuses a CONNECT request before reaching the upstream", async () => {
+    const res = await post("/api/proxy/", {
+      url: `${upstreamBase}/upload`,
+      method: "connect",
+    });
+
+    expect(res.status).toBe(405);
+    expect((await res.json()).code).toBe("method-not-allowed");
+  });
 });
 
 describe("relay error responses", () => {

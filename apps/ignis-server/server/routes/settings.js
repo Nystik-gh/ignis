@@ -1,5 +1,9 @@
 const express = require("express");
-const { writeCoalescer, watcher } = require("@ignis/server-core");
+const {
+  writeCoalescer,
+  watcher,
+  sanitizeError,
+} = require("@ignis/server-core");
 const config = require("../config");
 const settings = require("../settings");
 const bootstrapCache = require("../cache");
@@ -14,7 +18,13 @@ const NUMBER_KEYS = [
   "maxBodyBytes",
 ];
 const LIST_KEYS = ["proxyAllowlist", "directFetchHosts", "trustedVaults"];
-const KEYS_NOT_IN_BOOTSTRAP = ["tabTitle"];
+const KEYS_NOT_IN_BOOTSTRAP = [
+  "tabTitle",
+  "proxyMode",
+  "proxyAllowlist",
+  "maxBodyBytes",
+  "writeCoalesceMs",
+];
 
 const MAX_RULE_SETS = 64;
 const MAX_PATTERNS_PER_SET = 200;
@@ -208,9 +218,15 @@ router.post("/", async (req, res) => {
   }
 
   const previous = settings.getAll();
-  const effective = settings.update(clean);
+  let effective;
 
-  await applySettings(effective, previous);
+  try {
+    effective = settings.update(clean);
+    await applySettings(effective, previous);
+  } catch (e) {
+    console.error("[settings] save failed:", e);
+    return res.status(500).json(sanitizeError(e));
+  }
 
   const ignoreSuggestions = bootstrapCache.ignoreSuggestions();
 

@@ -157,6 +157,31 @@ describe("POST /api/settings with a new ignore list", () => {
   }, 20000);
 });
 
+describe("POST /api/settings and the bootstrap cache", () => {
+  it("keeps the cache when only the tab title format changes", async () => {
+    const invalidateAll = vi.spyOn(bootstrapCache, "invalidateAll");
+
+    const res = await post({ tabTitle: "vault" });
+
+    expect((await res.json()).tabTitle).toBe("vault");
+    expect(invalidateAll).not.toHaveBeenCalled();
+
+    invalidateAll.mockRestore();
+    await post({ tabTitle: settings.DEFAULTS.tabTitle });
+  });
+
+  it("drops the cache when a setting the bootstrap holds changes with it", async () => {
+    const invalidateAll = vi.spyOn(bootstrapCache, "invalidateAll");
+
+    await post({ tabTitle: "note", directFetchHosts: ["cdn.example"] });
+
+    expect(invalidateAll).toHaveBeenCalledOnce();
+
+    invalidateAll.mockRestore();
+    await post({ tabTitle: settings.DEFAULTS.tabTitle, directFetchHosts: [] });
+  });
+});
+
 describe("GET /api/settings", () => {
   it("carries the suggestions the modal reads", async () => {
     writeHeavyPlugin();

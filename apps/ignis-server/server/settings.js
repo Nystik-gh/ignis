@@ -28,9 +28,11 @@ const DEFAULTS = {
     },
   ],
   trustedVaults: [],
+  tabTitle: "note-vault",
 };
 
 const PROXY_MODES = ["any", "allowlist", "disabled"];
+const TAB_TITLES = ["note-vault", "vault", "note"];
 
 const KEYS = Object.keys(DEFAULTS);
 
@@ -151,6 +153,7 @@ module.exports = {
   KEYS,
   ENV_ONLY_KEYS,
   PROXY_MODES,
+  TAB_TITLES,
   MAX_BODY_BACKSTOP,
   MAX_WRITE_COALESCE_MS,
   getAll,

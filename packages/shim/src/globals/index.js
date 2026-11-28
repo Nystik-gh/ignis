@@ -3,6 +3,7 @@ import { installBuffer } from "./buffer.js";
 import { installFetchShim } from "./fetch.js";
 import { installWindowClose, installWindowOpen } from "./window.js";
 import { installWebview } from "./webview.js";
+import { installLoadingTitle } from "./loading-title.js";
 import {
   installVibrateShim,
   installQueryLocalFontsShim,
@@ -56,6 +57,7 @@ export function installGlobals() {
   installWindowClose();
   installWindowOpen();
   installWebview();
+  installLoadingTitle();
   installVibrateShim();
   installQueryLocalFontsShim();
   installRandomUUIDShim();

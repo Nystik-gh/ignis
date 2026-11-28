@@ -28,6 +28,14 @@ describe("settings validate", () => {
     expect(() => validate({ proxyMode: "bogus" })).toThrow();
   });
 
+  it("accepts each tab title format and rejects an unknown one", () => {
+    for (const tabTitle of settings.TAB_TITLES) {
+      expect(validate({ tabTitle })).toEqual({ tabTitle });
+    }
+
+    expect(() => validate({ tabTitle: "bogus" })).toThrow();
+  });
+
   it("rejects negative or non-integer numbers", () => {
     expect(() => validate({ contentCacheBytes: -1 })).toThrow();
     expect(() => validate({ contentCacheBytes: 1.5 })).toThrow();

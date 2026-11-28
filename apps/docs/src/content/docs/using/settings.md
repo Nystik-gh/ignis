@@ -9,6 +9,10 @@ Ignis adds its own tabs to Obsidian's settings for configuring the server and Ig
 
 The General tab configures server-wide settings that affect performance and security for the whole Ignis instance. It also displays the current Ignis version and if there is a new version available, as well as server connection status.
 
+### Appearance
+
+**Browser tab title** sets the format of the webpage's title. Displaying either the name of the open note, the name of the vault, or both.
+
 ### Caching
 
 **Content cache** (default 50 MB) keeps file content in memory so reopening a file does not re-fetch it from the server. Increase it for a large vault or slow storage; lower it to use less memory.

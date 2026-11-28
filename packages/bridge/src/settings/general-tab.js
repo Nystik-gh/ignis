@@ -1,5 +1,6 @@
 import { setIcon } from "obsidian";
 import { checkForUpdate } from "../update-check.js";
+import { savedFormat } from "../tab-title.js";
 import * as serverSettings from "./server-settings.js";
 import { numberField, listField } from "./server-setting-fields.js";
 import { messageDefinition, blockDefinition } from "./settings-ui.js";
@@ -220,6 +221,11 @@ function serverSettingsGroups(tab) {
   return [
     {
       type: "group",
+      heading: "Appearance",
+      items: [tabTitleField()],
+    },
+    {
+      type: "group",
       heading: "Caching",
       items: [
         numberField({
@@ -283,6 +289,29 @@ function serverSettingsGroups(tab) {
       ],
     },
   ];
+}
+
+function tabTitleField() {
+  return {
+    name: "Browser tab title",
+    desc: "Format used for the title of the webpage.",
+    render: (setting) => {
+      setting.addDropdown((dd) => {
+        dd.addOption("note-vault", "Note and vault name");
+        dd.addOption("vault", "Vault name");
+        dd.addOption("note", "Note name");
+        dd.setValue(savedFormat());
+
+        dd.onChange(async (value) => {
+          const saved = await serverSettings.save({ tabTitle: value });
+
+          if (!saved) {
+            dd.setValue(savedFormat());
+          }
+        });
+      });
+    },
+  };
 }
 
 function getProxyMode() {

@@ -14,6 +14,7 @@ const NUMBER_KEYS = [
   "maxBodyBytes",
 ];
 const LIST_KEYS = ["proxyAllowlist", "directFetchHosts", "trustedVaults"];
+const KEYS_NOT_IN_BOOTSTRAP = ["tabTitle"];
 
 const MAX_RULE_SETS = 64;
 const MAX_PATTERNS_PER_SET = 200;
@@ -48,6 +49,16 @@ function validate(body) {
     }
 
     clean.proxyMode = body.proxyMode;
+  }
+
+  if (body.tabTitle !== undefined) {
+    if (!settings.TAB_TITLES.includes(body.tabTitle)) {
+      throw new Error(
+        `tabTitle must be one of: ${settings.TAB_TITLES.join(", ")}`,
+      );
+    }
+
+    clean.tabTitle = body.tabTitle;
   }
 
   for (const key of NUMBER_KEYS) {
@@ -211,7 +222,7 @@ router.post("/", async (req, res) => {
 function invalidateBootstrap(clean, previous, effective) {
   const keys = Object.keys(clean);
 
-  if (keys.length === 0) {
+  if (keys.every((key) => KEYS_NOT_IN_BOOTSTRAP.includes(key))) {
     return;
   }
 

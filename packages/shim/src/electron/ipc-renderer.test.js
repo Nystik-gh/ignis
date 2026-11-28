@@ -86,20 +86,6 @@ describe("the request-url log line", () => {
   });
 });
 
-describe("the policy answer", () => {
-  it("carries the same values flat and under policy", () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-
-    const answer = ipcRenderer.sendSync("policy");
-    const sharedKeys = ["plugins", "themes", "snippets", "devTools", "insider"];
-
-    for (const key of sharedKeys) {
-      expect(answer[key]).toBe(true);
-      expect(answer.policy[key]).toBe(answer[key]);
-    }
-  });
-});
-
 describe("the plugin-script-root channel", () => {
   it("answers null without the unhandled-channel warning", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});

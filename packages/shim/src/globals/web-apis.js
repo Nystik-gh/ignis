@@ -19,6 +19,21 @@ export function installVibrateShim() {
   } catch {}
 }
 
+export function installNavigationShim() {
+  if (window.navigation) {
+    return;
+  }
+
+  const noop = () => {};
+
+  try {
+    Object.defineProperty(window, "navigation", {
+      configurable: true,
+      value: { addEventListener: noop, removeEventListener: noop },
+    });
+  } catch {}
+}
+
 export function installQueryLocalFontsShim() {
   const native =
     typeof window.queryLocalFonts === "function"

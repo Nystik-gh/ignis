@@ -6,6 +6,7 @@ import { installWebview } from "./webview.js";
 import { installLoadingTitle } from "./loading-title.js";
 import {
   installVibrateShim,
+  installNavigationShim,
   installQueryLocalFontsShim,
   installRandomUUIDShim,
   installClipboardShim,
@@ -59,6 +60,7 @@ export function installGlobals() {
   installWebview();
   installLoadingTitle();
   installVibrateShim();
+  installNavigationShim();
   installQueryLocalFontsShim();
   installRandomUUIDShim();
   installClipboardShim();

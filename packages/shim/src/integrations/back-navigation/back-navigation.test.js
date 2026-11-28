@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { installBackNavigation } from "./back-navigation.js";
 import { getBackAction } from "./back-action.js";
+import { installNavigationShim } from "../../globals/web-apis.js";
 
 vi.mock("./back-action.js", () => ({ getBackAction: vi.fn() }));
 
@@ -294,6 +295,7 @@ describe("back presses", () => {
   });
 
   it("leaves the URL alone without the Navigation API", () => {
+    installNavigationShim();
     installBackNavigation();
 
     tap();

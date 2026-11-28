@@ -48,8 +48,13 @@ export function installBackNavigation() {
 
   function keepVirtualEntryUrl() {
     const navigation = window.navigation;
+
+    if (typeof navigation?.entries !== "function") {
+      return;
+    }
+
     const virtualEntryUrl =
-      navigation?.entries()[navigation.currentEntry.index + 1]?.url;
+      navigation.entries()[navigation.currentEntry.index + 1]?.url;
 
     if (virtualEntryUrl && virtualEntryUrl !== location.href) {
       browserHistory.replaceState(browserHistory.state, "", virtualEntryUrl);

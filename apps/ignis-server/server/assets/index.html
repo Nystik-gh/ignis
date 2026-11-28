@@ -71,12 +71,6 @@
   }
 
   function appendScripts() {
-    // No Obsidian scripts to load (markup or scrape mismatch); clear the splash instead of pulsing forever.
-    if (scripts.length === 0) {
-      done();
-      return;
-    }
-
     update();
 
     for (var i = 0; i < scripts.length; i++) {

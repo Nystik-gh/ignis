@@ -19,16 +19,7 @@ const syncHandlers = {
   cli: () => false,
   "set-language": () => null,
 
-  // temporarily shaped this way to support both 1.14 and 1.15. Will be changed on 1.15 pin.
   policy: () => ({
-    plugins: true,
-    themes: true,
-    snippets: true,
-    sync: true,
-    publish: true,
-    webViewer: true,
-    devTools: true,
-    insider: true,
     policy: {
       plugins: true,
       corePlugins: {},
@@ -45,6 +36,8 @@ const syncHandlers = {
   }),
 
   "plugin-script-root": () => null,
+  trash: () => false,
+  "popup-token": () => "ignis",
 
   "adblock-lists": (lists) => {
     if (Array.isArray(lists)) {

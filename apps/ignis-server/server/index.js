@@ -11,7 +11,6 @@ const {
   setupWebSocket,
   watcher,
   writeCoalescer,
-  resolveVaultPath,
 } = require("@ignis/server-core");
 const {
   BRIDGE_PLUGIN_ID,
@@ -81,6 +80,7 @@ const proxyRoutes = require("./routes/proxy");
 const versionRoutes = require("./routes/version");
 const settingsRoutes = require("./routes/settings");
 const bootstrapRoutes = require("./routes/bootstrap");
+const vaultFilesRoutes = require("./routes/vault-files");
 const bootstrapCache = require("./cache");
 const treeReconcile = require("./cache/reconcile");
 const { createMetadataChannel } = require("./cache/metadata-channel");
@@ -97,51 +97,7 @@ app.use("/api/settings", settingsRoutes);
 app.use("/api/plugins", pluginRoutes);
 app.use("/api/bootstrap", bootstrapRoutes);
 
-// Serve vault files for resource URLs (images, attachments, etc.)
-// Vault ID is the first path segment: /vault-files/<vault-id>/path/to/file
-app.use("/vault-files", (req, res, next) => {
-  // Extract vault ID from the first path segment
-  const parts = req.path.split("/").filter(Boolean);
-
-  if (parts.length === 0) {
-    return res.status(400).json({ error: "Missing vault ID" });
-  }
-
-  const vaultId = decodeURIComponent(parts[0]);
-  const vaultPath = config.getVaultPath(vaultId);
-
-  if (!vaultPath) {
-    return res.status(404).json({ error: "Vault not found" });
-  }
-
-  let resolved = null;
-
-  try {
-    const relPath = parts.slice(1).map(decodeURIComponent).join("/");
-    resolved = relPath ? resolveVaultPath(vaultPath, relPath) : null;
-  } catch {
-    // resolved stays null and gets handled by static handler
-  }
-
-  const buffered = resolved ? writeCoalescer.getPending(resolved) : null;
-
-  // Serve buffered content if exists.
-  if (buffered) {
-    const body = writeCoalescer.pendingBuffer(buffered.data, buffered.encoding);
-
-    const ext = path.extname(resolved);
-
-    if (ext) {
-      res.type(ext);
-    }
-
-    return res.send(body);
-  }
-
-  // Rewrite req.url to strip the vault ID prefix, then serve statically
-  req.url = "/" + parts.slice(1).join("/");
-  express.static(vaultPath)(req, res, next);
-});
+app.use("/vault-files", vaultFilesRoutes);
 
 app.get(["/", "/index.html"], (req, res) => {
   res.set("Content-Type", "text/html; charset=utf-8");

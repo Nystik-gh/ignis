@@ -6,6 +6,37 @@ import { sendStreamingRequest } from "../../util/send-request.js";
 import { IncomingMessage } from "./incoming-message.js";
 import { codedError, abortError, emitError } from "./errors.js";
 
+class StubSocket extends EventEmitter {
+  constructor() {
+    super();
+    this.connecting = false;
+  }
+
+  setTimeout() {
+    return this;
+  }
+
+  setNoDelay() {
+    return this;
+  }
+
+  setKeepAlive() {
+    return this;
+  }
+
+  ref() {
+    return this;
+  }
+
+  unref() {
+    return this;
+  }
+
+  destroy() {
+    return this;
+  }
+}
+
 export class ClientRequest extends EventEmitter {
   constructor(url, options) {
     super();
@@ -14,6 +45,7 @@ export class ClientRequest extends EventEmitter {
     this.host = url.hostname;
     this.path = url.pathname + url.search;
     this.res = null;
+    this.socket = null;
     this.aborted = false;
     this.destroyed = false;
     this.writableEnded = false;
@@ -46,6 +78,8 @@ export class ClientRequest extends EventEmitter {
     if (options.signal) {
       this._followSignal(options.signal);
     }
+
+    queueMicrotask(() => this._assignSocket());
   }
 
   setHeader(name, value) {
@@ -239,6 +273,15 @@ export class ClientRequest extends EventEmitter {
     if (!this.emit("response", this.res)) {
       this.res.resume();
     }
+  }
+
+  _assignSocket() {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.socket = new StubSocket();
+    this.emit("socket", this.socket);
   }
 
   _followSignal(signal) {

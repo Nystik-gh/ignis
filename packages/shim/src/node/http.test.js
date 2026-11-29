@@ -414,6 +414,25 @@ describe("the timeout option", () => {
     expect((await done).log[0]).toBe("req:timeout");
   });
 
+  it("set from a socket listener fires when nothing arrives", async () => {
+    respond = (call) => neverReply(call.signal);
+
+    const req = http.request("http://api.example.test/");
+    const done = collect(req);
+    req.on("socket", (socket) => {
+      if (!socket.connecting) {
+        req.setTimeout(20, () => req.destroy(new Error("ESOCKETTIMEDOUT")));
+      }
+    });
+    req.end();
+
+    expect((await done).log).toEqual([
+      "req:timeout",
+      "req:error:ESOCKETTIMEDOUT",
+      "req:close",
+    ]);
+  });
+
   it("stops when the request completes", async () => {
     const { log } = await collect(
       http.get("http://api.example.test/", { timeout: 20 }),

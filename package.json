@@ -17,6 +17,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@electron/asar": "^4.3.4",
     "acorn": "^8.18.0",
     "archiver": "^7.0.1",
     "chokidar": "^3.6.0",

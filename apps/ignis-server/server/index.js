@@ -4,6 +4,7 @@ const compression = require("compression");
 const config = require("./config");
 const settings = require("./settings");
 const { bodyLimits } = require("./body-limits");
+const { errorHandler } = require("./error-handler");
 const { cacheControlFor } = require("./static/cache-headers");
 const { buildIndexHtml } = require("./static/index-html");
 const { getObsidianTerms } = require("./static/obsidian-terms");
@@ -144,6 +145,8 @@ const server = app.listen(config.port, async () => {
   for (const { distDir } of bundledPluginDirs) {
     app.use(express.static(distDir));
   }
+
+  app.use(errorHandler);
 
   await migratePluginsFromAllVaults(config.vaultRoot, [
     BRIDGE_PLUGIN_ID,

@@ -19,17 +19,40 @@ function tabTitle(note) {
   return FORMATS[savedFormat()](note, vaultService.getCurrentVaultId());
 }
 
+function watchTabHeaders(workspace) {
+  const observer = new MutationObserver(() => workspace.updateTitle());
+  const observeHeaders = () => {
+    observer.disconnect();
+    workspace.iterateAllLeaves((leaf) => {
+      observer.observe(leaf.tabHeaderInnerTitleEl, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+  };
+  const layoutChange = workspace.on("layout-change", observeHeaders);
+  observeHeaders();
+
+  return () => {
+    workspace.offref(layoutChange);
+    observer.disconnect();
+  };
+}
+
 function installTabTitle(app) {
   app.getAppTitle = tabTitle;
   window.__ignis.removeLoadingTitle();
   app.workspace.updateTitle();
 
-  const stopFollowingSettings = serverSettings.onChange(() =>
+  const unsubSettings = serverSettings.onChange(() =>
     app.workspace.updateTitle(),
   );
+  const unsubTabHeaders = watchTabHeaders(app.workspace);
 
   return () => {
-    stopFollowingSettings();
+    unsubSettings();
+    unsubTabHeaders();
     delete app.getAppTitle;
     app.workspace.updateTitle();
   };

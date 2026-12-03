@@ -85,11 +85,11 @@ describe("the Content-Type a requestUrl call asks for", () => {
 
 describe("the User-Agent a proxied requestUrl call sends", () => {
   it("is the desktop client's when the caller set none", async () => {
-    window.__obsidianVersion = "1.14.4";
+    window.__obsidianVersion = "1.15.1";
 
     await sendRequest({ url: "https://api.github.com/repos/a/b" });
 
-    expect(proxied[0].headers["user-agent"]).toContain("obsidian/1.14.4");
+    expect(proxied[0].headers["user-agent"]).toContain("obsidian/1.15.1");
   });
 
   it("is the caller's when set, in any capitalization", async () => {

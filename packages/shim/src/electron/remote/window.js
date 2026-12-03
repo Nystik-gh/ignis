@@ -1,5 +1,6 @@
 import { getClipboard } from "./native-clipboard.js";
 import { webFrame } from "../web-frame.js";
+import { dispatchInputEvent } from "./input-event.js";
 import { reportInsecureApi } from "../../util/insecure-api.js";
 
 const MIN_FRAME_ZOOM_LEVEL = -2.5;
@@ -281,10 +282,20 @@ const currentWebContents = {
   },
   replaceMisspelling(word) {},
 
+  sendInputEvent(event) {
+    dispatchInputEvent(event, this.getZoomFactor());
+  },
+
   session: {
     availableSpellCheckerLanguages: [],
     setSpellCheckerLanguages(langs) {},
     addWordToSpellCheckerDictionary(word) {},
+    listWordsInSpellCheckerDictionary() {
+      return Promise.resolve([]);
+    },
+    removeWordFromSpellCheckerDictionary(word) {
+      return false;
+    },
   },
 
   setSpellCheckerLanguages(langs) {},

@@ -8,6 +8,7 @@ import { installBackNavigation } from "./integrations/back-navigation/back-navig
 import { installThemeColor } from "./integrations/theme-color.js";
 import { installPopoutOverrides } from "./guards/popout-guard.js";
 import { installExternalFilesOverrides } from "./guards/external-files-guard.js";
+import { installSystemTrashGuard } from "./guards/system-trash-guard.js";
 import { initialize, getBootstrapVirtualPlugins } from "./init.js";
 import { fsShim } from "./fs/index.js";
 import { registerUI } from "./ui-registry.js";
@@ -57,7 +58,7 @@ const BRIDGE_MANIFEST = {
   isDesktopOnly: false,
 };
 
-installGlobals(); // process, Buffer, window overrides (before require so Buffer is available)
+installGlobals(); // process, Buffer, window overrides
 installRequire(); // shim registry, window.require
 installCssOverrides(); // browser-specific CSS fixes
 installEmulateMobile();
@@ -102,6 +103,7 @@ extractObsidianModule()
 
     if (obsidian) {
       installPopoutOverrides(obsidian);
+      installSystemTrashGuard(obsidian);
       installExternalFilesOverrides(obsidian, window.app);
     }
 

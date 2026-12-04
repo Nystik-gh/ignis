@@ -1,9 +1,12 @@
 import { getClipboard } from "./native-clipboard.js";
 import { webFrame } from "../web-frame.js";
+import { dispatchInputEvent } from "./input-event.js";
 import { reportInsecureApi } from "../../util/insecure-api.js";
 
 const MIN_FRAME_ZOOM_LEVEL = -2.5;
 const MAX_FRAME_ZOOM_LEVEL = 3;
+
+export const MAIN_WEB_CONTENTS_ID = 1;
 
 const currentWindowState = {
   title: "Obsidian",
@@ -148,7 +151,7 @@ const currentWindow = {
 };
 
 const currentWebContents = {
-  id: 1,
+  id: MAIN_WEB_CONTENTS_ID,
   _zoomLevel: 0,
 
   get zoomLevel() {
@@ -279,10 +282,20 @@ const currentWebContents = {
   },
   replaceMisspelling(word) {},
 
+  sendInputEvent(event) {
+    dispatchInputEvent(event, this.getZoomFactor());
+  },
+
   session: {
     availableSpellCheckerLanguages: [],
     setSpellCheckerLanguages(langs) {},
     addWordToSpellCheckerDictionary(word) {},
+    listWordsInSpellCheckerDictionary() {
+      return Promise.resolve([]);
+    },
+    removeWordFromSpellCheckerDictionary(word) {
+      return false;
+    },
   },
 
   setSpellCheckerLanguages(langs) {},

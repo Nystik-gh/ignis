@@ -9,6 +9,10 @@ Ignis adds its own tabs to Obsidian's settings for configuring the server and Ig
 
 The General tab configures server-wide settings that affect performance and security for the whole Ignis instance. It also displays the current Ignis version and if there is a new version available, as well as server connection status.
 
+### Appearance
+
+**Browser tab title** (default "Note and vault name") sets the format of the webpage's title. Displaying either the name of the open note, the name of the vault, or both.
+
 ### Caching
 
 **Content cache** (default 50 MB) keeps file content in memory so reopening a file does not re-fetch it from the server. Increase it for a large vault or slow storage; lower it to use less memory.
@@ -19,12 +23,12 @@ Cache changes take effect after a tab refresh.
 
 ### Security
 
-**Max request body** (default 50 MB) caps the largest request the server accepts.
+**Max request body** (default 50 MB) caps the largest request the server accepts. A reverse proxy in front of Ignis needs a body limit about a third larger than this setting, to account for the base64 encoding of uploads.
 
 **Proxy access** sets which external hosts a plugin may reach through the server's CORS proxy:
 
 - **Any public host** (the default) reaches any public address.
-- **Allowlist only** reaches just the hostnames you list. Restricting the proxy stops Obsidian's plugin and theme browser and its updates from working unless you allow their hosts, so the allowlist editor has a one-click button for the recommended set (`releases.obsidian.md`, `github.com`, `api.github.com`, `raw.githubusercontent.com`).
+- **Allowlist only** reaches the hostnames you list. Restricting the proxy stops Obsidian's plugin and theme browser and its updates from working unless you allow their hosts, so the allowlist editor has a one-click button for the recommended set (`releases.obsidian.md`, `github.com`, `api.github.com`, `raw.githubusercontent.com`).
 - **Disabled** turns off proxying entirely.
 
 See [Hardening](/docs/security/hardening/) for what the proxy exposes and why you would narrow it.

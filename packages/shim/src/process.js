@@ -18,10 +18,10 @@ hrtime.bigint = function () {
 
 export const processShim = {
   platform: "linux",
-  version: "v24.21.0",
+  version: "v24.22.1",
   versions: {
-    electron: "43.7.5",
-    node: "24.21.0",
+    electron: "43.8.9",
+    node: "24.22.1",
     chrome: "150.0.7871.250",
   },
   env: {},

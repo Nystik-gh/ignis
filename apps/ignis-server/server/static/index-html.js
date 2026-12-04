@@ -29,6 +29,10 @@ function buildIndexHtml() {
     scripts.push(match[1]);
   }
 
+  if (!scripts.includes("app.js")) {
+    scripts.push("app.js");
+  }
+
   // Version Obsidian's assets by the Obsidian version so an upgrade busts their immutable cache.
   // Omitted when the version is unknown, so nothing is pinned immutable against a wrong version.
   const ov = config.obsidianVersion;

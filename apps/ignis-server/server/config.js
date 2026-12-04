@@ -140,7 +140,7 @@ module.exports = {
 
   obsidianAssetsPath:
     process.env.OBSIDIAN_ASSETS_PATH ||
-    path.join(REPO_ROOT, "investigation", "obsidian_1.14.4_unpacked"),
+    path.join(REPO_ROOT, "investigation", "obsidian_1.15.1_unpacked"),
 
   obsidianTermsOverride: process.env.OBSIDIAN_TERMS_STRING || "",
 

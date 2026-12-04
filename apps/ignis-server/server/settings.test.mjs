@@ -110,4 +110,17 @@ describe("hand-edited settings file", () => {
     expect(settings.get("proxyMode")).toBe("any");
     expect(settings.get("directFetchHosts")).toEqual(["kept.example"]);
   });
+
+  it("drops a value outside a setting's fixed values", () => {
+    fs.mkdirSync(DATA_ROOT, { recursive: true });
+    fs.writeFileSync(
+      SETTINGS_FILE,
+      JSON.stringify({ proxyMode: "nope", tabTitle: "bogus" }),
+    );
+
+    const settings = loadSettings();
+
+    expect(settings.get("proxyMode")).toBe("any");
+    expect(settings.get("tabTitle")).toBe("note-vault");
+  });
 });

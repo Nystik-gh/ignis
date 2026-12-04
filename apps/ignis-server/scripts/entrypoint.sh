@@ -6,14 +6,32 @@ version_at_least() {
   [ "$(printf "%s\n%s\n" "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
 }
 
+unpacked_version() {
+  node -e '
+    try {
+      const file = require("fs").readFileSync(process.argv[1], "utf8");
+      const { version } = JSON.parse(file);
+
+      if (typeof version === "string") {
+        process.stdout.write(version);
+      }
+    } catch {}
+  ' "$1/package.json"
+}
+
+refuse_package() {
+  echo "[ignis] ERROR: $1"
+  find "$OBSIDIAN_DIR" -mindepth 1 -delete
+  exit 1
+}
+
 check_package_version() {
   if [ -z "$1" ]; then
-    return
+    refuse_package "OBSIDIAN_PACKAGE='$OBSIDIAN_PACKAGE' has no version in its package.json."
   fi
 
   if ! version_at_least "$1" "$OBSIDIAN_PIN"; then
-    echo "[ignis] ERROR: package is Obsidian $1, older than this build's Obsidian $OBSIDIAN_PIN. Use a package of $OBSIDIAN_PIN or newer, or an older Ignis image."
-    exit 1
+    refuse_package "package is Obsidian $1, older than this build's Obsidian $OBSIDIAN_PIN. Use a package of $OBSIDIAN_PIN or newer, or an older Ignis image."
   fi
 
   if [ "$1" != "$OBSIDIAN_PIN" ]; then
@@ -47,6 +65,7 @@ fi
 OBSIDIAN_DIR="/app/obsidian-app"
 OBSIDIAN_PIN="${IGNIS_OBSIDIAN_PIN:?IGNIS_OBSIDIAN_PIN is not set}"
 OBSIDIAN_STAMP="$OBSIDIAN_DIR/.obsidian-version"
+ASAR="/app/node_modules/.bin/asar"
 
 # OBSIDIAN_VERSION may raise the pin, never lower it.
 if [ -z "$OBSIDIAN_VERSION" ] || [ "$OBSIDIAN_VERSION" = "$OBSIDIAN_PIN" ]; then
@@ -79,19 +98,12 @@ if [ ! -f "$OBSIDIAN_DIR/index.html" ] || [ "$installed_version" != "$OBSIDIAN_V
     fi
 
     case "$OBSIDIAN_PACKAGE" in
-      *.deb)
-        package_version="$(dpkg-deb -f "$OBSIDIAN_PACKAGE" Version 2>/dev/null)"
-        ;;
-      *.asar.gz | *.asar)
-        package_version="$(basename "$OBSIDIAN_PACKAGE" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
-        ;;
+      *.deb | *.asar.gz | *.asar) ;;
       *)
         echo "[ignis] ERROR: unsupported OBSIDIAN_PACKAGE format. Supported: .deb, .asar.gz, .asar"
         exit 1
         ;;
     esac
-
-    check_package_version "$package_version"
 
     echo "[ignis] Unpacking local Obsidian package: $OBSIDIAN_PACKAGE"
 
@@ -99,20 +111,22 @@ if [ ! -f "$OBSIDIAN_DIR/index.html" ] || [ "$installed_version" != "$OBSIDIAN_V
       *.deb)
         rm -rf /tmp/ob-deb
         dpkg-deb -x "$OBSIDIAN_PACKAGE" /tmp/ob-deb
-        npx --yes @electron/asar extract \
+        "$ASAR" extract \
           /tmp/ob-deb/opt/Obsidian/resources/obsidian.asar "$OBSIDIAN_DIR"
         rm -rf /tmp/ob-deb
         ;;
       *.asar.gz)
         cp "$OBSIDIAN_PACKAGE" /tmp/obsidian.asar.gz
         gunzip -f /tmp/obsidian.asar.gz
-        npx --yes @electron/asar extract /tmp/obsidian.asar "$OBSIDIAN_DIR"
+        "$ASAR" extract /tmp/obsidian.asar "$OBSIDIAN_DIR"
         rm -f /tmp/obsidian.asar
         ;;
       *.asar)
-        npx --yes @electron/asar extract "$OBSIDIAN_PACKAGE" "$OBSIDIAN_DIR"
+        "$ASAR" extract "$OBSIDIAN_PACKAGE" "$OBSIDIAN_DIR"
         ;;
     esac
+
+    check_package_version "$(unpacked_version "$OBSIDIAN_DIR")"
   else
     echo "[ignis] Downloading Obsidian v${OBSIDIAN_VERSION}..."
 
@@ -121,7 +135,7 @@ if [ ! -f "$OBSIDIAN_DIR/index.html" ] || [ "$installed_version" != "$OBSIDIAN_V
 
     echo "[ignis] Unpacking asar..."
     gunzip /tmp/obsidian.asar.gz
-    npx --yes @electron/asar extract /tmp/obsidian.asar "$OBSIDIAN_DIR"
+    "$ASAR" extract /tmp/obsidian.asar "$OBSIDIAN_DIR"
 
     rm -f /tmp/obsidian.asar
   fi

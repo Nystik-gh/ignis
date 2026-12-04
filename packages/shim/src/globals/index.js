@@ -2,8 +2,11 @@ import { processShim } from "../process.js";
 import { installBuffer } from "./buffer.js";
 import { installFetchShim } from "./fetch.js";
 import { installWindowClose, installWindowOpen } from "./window.js";
+import { installWebview } from "./webview.js";
+import { installLoadingTitle } from "./loading-title.js";
 import {
   installVibrateShim,
+  installNavigationShim,
   installQueryLocalFontsShim,
   installRandomUUIDShim,
   installClipboardShim,
@@ -54,7 +57,10 @@ export function installGlobals() {
   installFetchShim();
   installWindowClose();
   installWindowOpen();
+  installWebview();
+  installLoadingTitle();
   installVibrateShim();
+  installNavigationShim();
   installQueryLocalFontsShim();
   installRandomUUIDShim();
   installClipboardShim();

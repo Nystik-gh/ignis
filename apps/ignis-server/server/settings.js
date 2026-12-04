@@ -28,9 +28,16 @@ const DEFAULTS = {
     },
   ],
   trustedVaults: [],
+  tabTitle: "note-vault",
 };
 
 const PROXY_MODES = ["any", "allowlist", "disabled"];
+const TAB_TITLES = ["note-vault", "vault", "note"];
+
+const FIXED_VALUES = {
+  proxyMode: PROXY_MODES,
+  tabTitle: TAB_TITLES,
+};
 
 const KEYS = Object.keys(DEFAULTS);
 
@@ -86,6 +93,10 @@ function hasShapeOf(reference, value) {
   return typeof value === typeof reference;
 }
 
+function isAllowedValue(key, value) {
+  return !FIXED_VALUES[key] || FIXED_VALUES[key].includes(value);
+}
+
 function loadFile() {
   try {
     const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf-8"));
@@ -97,8 +108,14 @@ function loadFile() {
         continue;
       }
 
-      if (parsed[key] !== undefined && hasShapeOf(DEFAULTS[key], parsed[key])) {
-        clean[key] = parsed[key];
+      const value = parsed[key];
+
+      if (
+        value !== undefined &&
+        hasShapeOf(DEFAULTS[key], value) &&
+        isAllowedValue(key, value)
+      ) {
+        clean[key] = value;
       }
     }
 
@@ -134,14 +151,18 @@ function resolveIgnoreLines() {
 
 // Merge validated changes into the persisted file and return the new effective settings.
 function update(partial) {
+  const merged = { ...fileOverrides };
+
   for (const [key, value] of Object.entries(partial)) {
     if (KEYS.includes(key) && !ENV_ONLY_KEYS.includes(key)) {
-      fileOverrides[key] = value;
+      merged[key] = value;
     }
   }
 
   fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(fileOverrides, null, 2));
+  fs.writeFileSync(`${SETTINGS_FILE}.tmp`, JSON.stringify(merged, null, 2));
+  fs.renameSync(`${SETTINGS_FILE}.tmp`, SETTINGS_FILE);
+  fileOverrides = merged;
 
   return getAll();
 }
@@ -151,6 +172,7 @@ module.exports = {
   KEYS,
   ENV_ONLY_KEYS,
   PROXY_MODES,
+  TAB_TITLES,
   MAX_BODY_BACKSTOP,
   MAX_WRITE_COALESCE_MS,
   getAll,

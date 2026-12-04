@@ -1,6 +1,6 @@
 {
   "name": "ignis-monorepo",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "Monorepo for Ignis: a browser-based Obsidian client. Self-hosted server in apps/ignis-server; shim, UI, and shared libraries in packages/.",
   "workspaces": [
@@ -17,6 +17,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@electron/asar": "^4.3.4",
     "acorn": "^8.18.0",
     "archiver": "^7.0.1",
     "chokidar": "^3.6.0",

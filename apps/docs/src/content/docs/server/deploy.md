@@ -117,6 +117,8 @@ Symlinks inside the vaults folder are followed only if the link target exists in
       - /mnt/nas/Obsidian:/mnt/nas/Obsidian
 ```
 
+A symlink inside a vault that points outside that vault is not followed.
+
 The startup log lists the vaults that were found. A folder that could not be read is skipped, with a `[config] Skipping unreadable vault entry` line giving the reason.
 
 ### Network filesystems

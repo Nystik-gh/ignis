@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.1] - Katla (2026-12-04)
+
+### Added
+
+- Web viewer and web embeds in notes and Canvas, for sites that allow embedding.
+- Browser tab title setting.
+- `http` and `https` shims.
+- `webContents.sendInputEvent` and spellcheck dictionary shims.
+
+### Changed
+
+- Obsidian pinned at 1.15.1.
+- The cross-origin proxy supports streaming responses.
+- Requests through the cross-origin proxy are forwarded more accurately.
+- `Buffer` shim replaced with the `buffer` package.
+- Expanded `events` shim.
+
+### Fixed
+
+- `requestUrl` now works with APIs that require a User-Agent.
+- Offline installs with `OBSIDIAN_PACKAGE` no longer need network access.
+
+### Security
+
+- Image and attachment URLs no longer follow a symlink out of the vault.
+- The cross-origin proxy's private-address block covers IPv6 addresses.
+
 ## [0.9.0] - Katla (2026-11-04)
 
 ### Added

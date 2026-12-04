@@ -10,7 +10,7 @@ import { EventEmitter } from "./node/events.js";
 import * as osShim from "./node/os.js";
 import * as netShim from "./node/net.js";
 import * as ttyShim from "./node/tty.js";
-import * as httpShim from "./node/http.js";
+import { http as httpShim, https as httpsShim } from "./node/http.js";
 import * as zlibShim from "./node/zlib.js";
 import * as utilShim from "./node/util.js";
 import { constantsShim } from "./node/constants.js";
@@ -18,6 +18,8 @@ import { assertShim } from "./node/assert.js";
 import * as streamShim from "./node/stream.js";
 import * as moduleShim from "./node/module.js";
 import * as workerThreadsShim from "./node/worker_threads.js";
+// Avoid resolving Node's built-in buffer module.
+import * as bufferShim from "buffer/"; // Adding trailing slash resolves to the buffer npm package.
 import { wrapWithProxy, installDebugHelpers } from "./debug.js";
 
 const rawRegistry = {
@@ -36,7 +38,7 @@ const rawRegistry = {
   net: netShim,
   tty: ttyShim,
   http: httpShim,
-  https: httpShim,
+  https: httpsShim,
   zlib: zlibShim,
   util: utilShim,
   constants: constantsShim,
@@ -44,6 +46,7 @@ const rawRegistry = {
   stream: streamShim,
   module: moduleShim,
   worker_threads: workerThreadsShim,
+  buffer: bufferShim,
 };
 
 moduleShim.builtinModules.push(...Object.keys(rawRegistry));
@@ -54,10 +57,6 @@ const throwOnRequire = new Set(["btime", "get-fonts", "vibrancy-win"]);
 export function installRequire() {
   for (const [name, shim] of Object.entries(rawRegistry)) {
     shimRegistry[name] = wrapWithProxy(shim, name);
-  }
-
-  if (typeof window.Buffer !== "undefined") {
-    shimRegistry.buffer = { Buffer: window.Buffer };
   }
 
   // Add empty long shim (optional protobufjs dependency, gracefully handled)

@@ -4,6 +4,12 @@ import { sendRequest } from "../util/send-request.js";
 
 const listeners = new Map();
 
+let adblockLists = [
+  "https://easylist.to/easylist/easylist.txt",
+  "https://easylist.to/easylist/easyprivacy.txt",
+];
+let adblockFrequency = 4;
+
 const syncHandlers = {
   vault: () => window.__vaultConfig || { id: "default-vault", path: "/" },
   version: () => window.__obsidianVersion || "0.0.0",
@@ -13,16 +19,7 @@ const syncHandlers = {
   cli: () => false,
   "set-language": () => null,
 
-  // temporarily shaped this way to support both 1.14 and 1.15. Will be changed on 1.15 pin.
   policy: () => ({
-    plugins: true,
-    themes: true,
-    snippets: true,
-    sync: true,
-    publish: true,
-    webViewer: true,
-    devTools: true,
-    insider: true,
     policy: {
       plugins: true,
       corePlugins: {},
@@ -39,6 +36,24 @@ const syncHandlers = {
   }),
 
   "plugin-script-root": () => null,
+  trash: () => false,
+  "popup-token": () => "ignis",
+
+  "adblock-lists": (lists) => {
+    if (Array.isArray(lists)) {
+      adblockLists = lists;
+    }
+
+    return adblockLists;
+  },
+
+  "adblock-frequency": (frequency) => {
+    if (typeof frequency === "number") {
+      adblockFrequency = frequency;
+    }
+
+    return adblockFrequency;
+  },
 
   terms: () => {
     if (!window.__obsidianTerms) {
@@ -145,9 +160,7 @@ async function handleRequestUrl(requestId, request) {
       body: result.body,
     });
   } catch (e) {
-    ipcRenderer._emit(requestId, {
-      error: e.message,
-    });
+    ipcRenderer._emit(requestId, { error: e });
   }
 }
 

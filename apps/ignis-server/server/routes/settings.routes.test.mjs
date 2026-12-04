@@ -157,6 +157,76 @@ describe("POST /api/settings with a new ignore list", () => {
   }, 20000);
 });
 
+describe("POST /api/settings and the bootstrap cache", () => {
+  it("keeps the cache when only the tab title format changes", async () => {
+    const invalidateAll = vi.spyOn(bootstrapCache, "invalidateAll");
+
+    const res = await post({ tabTitle: "vault" });
+
+    expect((await res.json()).tabTitle).toBe("vault");
+    expect(invalidateAll).not.toHaveBeenCalled();
+
+    invalidateAll.mockRestore();
+    await post({ tabTitle: settings.DEFAULTS.tabTitle });
+  });
+
+  it("keeps the cache when only proxy and write settings change", async () => {
+    const invalidateAll = vi.spyOn(bootstrapCache, "invalidateAll");
+
+    const res = await post({
+      proxyMode: "allowlist",
+      proxyAllowlist: ["api.example"],
+      maxBodyBytes: 1024,
+      writeCoalesceMs: 100,
+    });
+
+    expect(res.status).toBe(200);
+    expect(invalidateAll).not.toHaveBeenCalled();
+
+    invalidateAll.mockRestore();
+    await post({
+      proxyMode: settings.DEFAULTS.proxyMode,
+      proxyAllowlist: settings.DEFAULTS.proxyAllowlist,
+      maxBodyBytes: settings.DEFAULTS.maxBodyBytes,
+      writeCoalesceMs: settings.DEFAULTS.writeCoalesceMs,
+    });
+  });
+
+  it("drops the cache when a setting the bootstrap holds changes with it", async () => {
+    const invalidateAll = vi.spyOn(bootstrapCache, "invalidateAll");
+
+    await post({ tabTitle: "note", directFetchHosts: ["cdn.example"] });
+
+    expect(invalidateAll).toHaveBeenCalledOnce();
+
+    invalidateAll.mockRestore();
+    await post({ tabTitle: settings.DEFAULTS.tabTitle, directFetchHosts: [] });
+  });
+});
+
+describe("POST /api/settings when the settings file cannot be written", () => {
+  it("answers 500 and keeps the setting it could not save out of effect", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const settingsFile = path.join(DATA_ROOT, "server-settings.json");
+    fs.rmSync(settingsFile, { force: true });
+    fs.mkdirSync(settingsFile);
+
+    try {
+      const res = await post({ tabTitle: "vault" });
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).code).toMatch(/^E[A-Z]+$/);
+      expect(settings.get("tabTitle")).toBe(settings.DEFAULTS.tabTitle);
+    } finally {
+      fs.rmdirSync(settingsFile);
+      fs.rmSync(`${settingsFile}.tmp`, { force: true });
+      consoleError.mockRestore();
+    }
+  });
+});
+
 describe("GET /api/settings", () => {
   it("carries the suggestions the modal reads", async () => {
     writeHeavyPlugin();

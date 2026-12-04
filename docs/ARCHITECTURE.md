@@ -43,7 +43,7 @@ The shim layer makes Obsidian think it's running in Electron. The bridge adds Ig
 
 ### Loading
 
-The server serves its own `index.html` (in `apps/ignis-server/server/assets/`) rather than Obsidian's. At startup it reads Obsidian's `index.html` once to discover which scripts Obsidian expects, then embeds that list in our HTML as a JSON array. The client-side HTML loads the shim loader and UI bundle first (non-deferred), then a small inline script dynamically injects Obsidian's scripts in order. The injected asset URLs (`app.js`, `app.css`, `lib/*`) are versioned by the pinned Obsidian version and served immutable, so the browser and any CDN edge hold the bundle across loads instead of re-pulling it. Obsidian's files are never modified on disk, or transformed in transit.
+The server serves our own index.html. After scanning what scripts Obsidian's own index.html loads, the page loads first the shim loader and Ignis's UI bundle, followed by Obsidian's scripts. The browser caches Obsidian's files indefinitely, invalidating the cache when the Obsidian version changes. Obsidian's files are never modified, neither on disk nor in transit.
 
 Before injecting Obsidian's scripts, the shim loader sets `localStorage.EmulateMobile` based on viewport width (< 600px) so Obsidian boots into its mobile UI on phones and narrow windows. A MutationObserver strips the `emulate-mobile` class Obsidian then adds to `document.body`: the mobile UI is driven by `is-mobile` and `Platform.isMobile`, while `emulate-mobile` only gates plugin requires of Node builtins, so stripping it lets those requires reach the shims without affecting the mobile UI. The loader replaces the module system, then issues a single blocking bootstrap request that returns the vault info, vault list, metadata tree, and Ignis plugin list in one pre-compressed response. The request has to be blocking because Obsidian makes synchronous filesystem calls during page load, before the event loop is running, so the cache has to already be populated.
 
@@ -69,11 +69,13 @@ Immediately after the bootstrap response is applied, the client prefetches file 
 | `tty`                | `isatty()` returns false; the stream constructors throw.                                        |
 | `worker_threads`     | `Worker` throws; `isMainThread` is true.                                                        |
 | `module`             | `createRequire()` returns the shim's `require`; `builtinModules` lists the shimmed modules.     |
-| `http` / `https`     | Module is importable but `request()`/`get()` emit an `error` event; `createServer` throws. Plugins should use `requestUrl` or `fetch` (the shim routes cross-origin `fetch` through the server proxy). |
-| `buffer`             | Aliased to the browser `Buffer` polyfill set up by the loader. `from` and `toString` cover utf-8, latin1/ascii/binary, base64, and hex; an unrecognized encoding warns once and falls back to utf-8.                                  |
+| `http` / `https`     | `request()` and `get()` are routed like `fetch`; `createServer` throws. |
+| `buffer`             | The `buffer` npm package, also installed as `window.Buffer`. |
 | `assert`             | Standard assertions: `assert`, `equal`, `strictEqual`, `deepEqual`, `throws`. |
 | `constants`          | File access and mode constants (`F_OK`, `O_RDONLY`, `S_IFMT`, etc.) for the reported Linux platform. |
 | `stream`             | Base classes (`Stream`, `Readable`, `Writable`, `Duplex`, `Transform`, `PassThrough`) extending EventEmitter. Data-flow methods warn and do nothing. |
+
+Electron's `<webview>` is implemented as a sandboxed `<iframe>`.
 
 Unknown modules return an empty proxy and log a warning, except `btime`, `get-fonts`, and `vibrancy-win`, which throw `Cannot find module`. The `node:` prefix is stripped. The shim exposes two console helpers, `window.__shimLog()` (everything that has been accessed) and `window.__shimMisses()` (accessed-but-missing properties).
 
@@ -111,9 +113,11 @@ Sync channels covered include `vault`, `version`, `vault-list`, `vault-open`, `v
 
 Obsidian on the desktop can make arbitrary cross-origin HTTP requests because it runs as an Electron app rather than a sandboxed browser context. In a browser tab, the same requests would be blocked by CORS or rejected by the same-origin policy. Plugin installs from GitHub, theme asset downloads, calls to third-party APIs: all of it assumes cross-origin is available.
 
-The shim handles this transparently. `window.fetch` and `window.requestUrl` are intercepted. Same-origin requests pass through unchanged, as do requests to hosts on the user-configured direct-fetch allowlist, which the browser fetches directly subject to its own CORS enforcement. All other cross-origin requests are POSTed to `/api/proxy`, which performs the outbound call from the server with headers that mimic Obsidian's desktop runtime: `Origin: app://obsidian.md` and the browser's own User-Agent. The response body is returned base64-encoded so binary content survives the JSON round-trip; the shim decodes it and hands the caller a normal `Response` or `requestUrl` result.
+The shim handles this transparently. `window.fetch` and `requestUrl` are intercepted. Same-origin requests pass through unchanged, as do requests to hosts on the user-configured direct-fetch allowlist, which the browser fetches directly subject to its own CORS enforcement. All other cross-origin requests are POSTed to `/api/proxy`, which performs the outbound call from the server. The `http` and `https` modules send their requests the same way. Requests through the proxy are sent with the identifying headers desktop Obsidian would send for the same call, such as its User-Agent. `fetch` and the `http` modules receive the response body as a stream, as sent by the upstream server. `requestUrl` receives the full response, base64-encoded to preserve binary content through the JSON encoding and decoding.
 
-The proxy itself is intentionally generic. It forwards method, headers, and body verbatim and returns whatever the upstream sent. It rejects requests whose hostname resolves to a private, loopback, or link-local address (SSRF guard) unless that address is listed in `PROXY_ALLOW_PRIVATE_HOSTS`. Redirects are followed on the server one hop at a time so every hop passes the same check. Outbound access is governed by `proxyMode`: `any` (the default) reaches any public host, `allowlist` restricts to a configured host list, and `disabled` blocks all proxying. Under the default `any`, the proxy is an open relay to public hosts, which is one of the reasons the server needs to be behind authentication when exposed to the internet.
+Browsers only allow six HTTP/1.1 connections per server. The proxy requests are allowed to take up four connections and two are left reserved for Ignis operations. Having Ignis open in multiple tabs may still saturate all 6 connections.
+
+The proxy rejects requests whose hostname resolves to a private, loopback, or link-local address (SSRF guard) unless that address is listed in `PROXY_ALLOW_PRIVATE_HOSTS`. Redirects are followed on the server one hop at a time so every hop passes the same check. Outbound access is governed by `proxyMode`: `any` (the default) reaches any public host, `allowlist` restricts to a configured host list, and `disabled` blocks all proxying. Under the default `any`, the proxy is an open relay to public hosts, which is one of the reasons the server needs to be behind authentication when exposed to the internet.
 
 ### Workspaces in browser tabs
 
@@ -132,6 +136,7 @@ The bridge contributes:
 - **File actions**: a ribbon icon for uploading files into the current folder, and right-click menu items: Download (single file), Download as ZIP (folder), Upload file (folder), and "as Ignis URL" (copies a `?vault=&file=` link to the note).
 - **Commands**: `Open workspace in new tab`, and `Refresh vault from disk`, which reconciles the whole vault against disk, ignored paths included.
 - **Status bar item**: a dot showing connection state (color, from the WebSocket) and write state (a pulse while writes are pending or retrying), with a sticky failure Notice offering Retry when writes give up.
+- **Tab title**: sets the browser tab's title to the open note's name, the vault name, or both, configurable in Ignis's settings (`tab-title.js`).
 - **Loading gate**: patches `MarkdownView.onLoadFile` so a note whose content is still loading stays in reading mode with a loading indicator and blocked input, restoring the prior editing mode when the read settles (`loading-gate.js`, `view-mode.js`).
 - **Image retry**: an `<img>` pointed at `/vault-files/` that fails to load is re-requested a few times with backoff and cache busting. (`image-retry.js`).
 - **Save notices**: a "Saving..." Notice when a save takes more than a couple of seconds, changing to "Saved" when it finishes, and an error Notice when a write gives up; config-file writes get no saving notice (`notices/save-notice.js`, `notices/write-giveup-notice.js`).
@@ -151,12 +156,12 @@ An Express server that handles filesystem operations, vault management, static f
 - `/api/fs/*` - filesystem operations (read, write, stat, tree, mkdir, batch-read, download, download-zip, etc.). `/tree` returns the whole vault's metadata tree from the bootstrap cache with an ETag, answering 304 on `If-None-Match`.
 - `/api/vault/*` - vault CRUD, config, and manual refresh.
 - `/api/bootstrap` - one-shot cold-start endpoint; returns vault info + list + metadata tree + plugin list as a single pre-compressed response, cached per vault, kept current by watcher and route events, and rebuilt in the background when found stale.
-- `/api/proxy` - cross-origin HTTP proxy used by the fetch and requestUrl shims.
+- `/api/proxy` - cross-origin HTTP proxy used by the fetch, requestUrl, and http shims.
 - `/api/version` - Ignis version (SemVer), per-build identifier, and pinned Obsidian version.
 - `/api/settings/*` - read and update the runtime server settings, the ones in Ignis's settings tabs.
 - `/api/plugins/*` - Ignis plugin management (list, enable, disable). __WIP__
 - `/api/ext/:pluginId/*` - routes registered by individual Ignis plugins.
-- `/vault-files/<vaultId>/<path>` - static file serving rooted at a vault, used by Obsidian for image/attachment resource URLs.
+- `/vault-files/<vaultId>/<path>` - static file serving rooted at a vault, used by Obsidian for image/attachment resource URLs. Paths that lead outside the vault, including through a symlink, are refused.
 
 **WebSocket:** A file watcher monitors vault directories and pushes change events to connected clients, keeping the client-side metadata and content caches in sync. A vault's watcher starts when the first client connects and is shared by every client on that vault, so a reload picks up the running watcher; it stops 10 minutes after the last listener goes away. An echo guard suppresses events caused by the same client's recent writes so they don't bounce back. A ping/pong heartbeat keeps connections alive through idle-timeout proxies and terminates any that stop responding. On every socket open, first connect included, the client resyncs its metadata cache from `/api/fs/tree`, conditioned on the tree ETag so an unchanged tree answers 304. That recovers file events missed while the socket was down, and the same resync runs when the server rebuilds the vault's tree. Paths matched by the ignore rules are not watched. The watcher also relays plugin-defined message types (e.g. headless-sync status broadcasts).
 

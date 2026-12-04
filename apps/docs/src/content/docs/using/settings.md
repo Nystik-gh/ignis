@@ -11,7 +11,7 @@ The General tab configures server-wide settings that affect performance and secu
 
 ### Appearance
 
-**Browser tab title** sets the format of the webpage's title. Displaying either the name of the open note, the name of the vault, or both.
+**Browser tab title** (default "Note and vault name") sets the format of the webpage's title. Displaying either the name of the open note, the name of the vault, or both.
 
 ### Caching
 

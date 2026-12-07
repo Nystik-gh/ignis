@@ -138,6 +138,8 @@ function buildResponse(vaultId, vaultPath, tree, etag) {
       inputCacheTtlMs: settings.get("inputCacheTtlMs"),
       directFetchHosts: settings.get("directFetchHosts"),
       devSuppressWriteFailures: config.devSuppressWriteFailures,
+      childProcessEnabled: config.childProcessEnabled,
+      childProcessEnv: config.childProcessEnv.set,
       devForceReadingView: config.devForceReadingView,
     },
   };

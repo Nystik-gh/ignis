@@ -9,6 +9,9 @@ const {
 } = require("./path-utils");
 const { sanitizeError } = require("./errors");
 const { creationTime } = require("./file-times");
+const { resolveBinary } = require("./exec/resolve-binary");
+const { createExecBroker } = require("./exec/broker");
+const { checkEnvName } = require("./exec/child-env");
 
 module.exports = {
   writeCoalescer,
@@ -20,4 +23,7 @@ module.exports = {
   fromVaultRel,
   sanitizeError,
   creationTime,
+  resolveBinary,
+  createExecBroker,
+  checkEnvName,
 };

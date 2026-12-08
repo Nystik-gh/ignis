@@ -5,7 +5,7 @@ import { pathShim } from "./path.js";
 import { urlShim } from "./url.js";
 import { cryptoShim } from "./crypto/index.js";
 import { processShim } from "./process.js";
-import * as childProcessShim from "./node/child_process.js";
+import { childProcessShim } from "./node/child_process/index.js";
 import { EventEmitter } from "./node/events.js";
 import * as osShim from "./node/os.js";
 import * as netShim from "./node/net.js";

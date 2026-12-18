@@ -1,5 +1,7 @@
 // Retries vault images that fail to load.
 
+import { withBasePath } from "@ignis/services";
+
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAYS_MS = [500, 2000, 8000];
 
@@ -13,7 +15,7 @@ function isVaultImage(el) {
 
     return (
       url.origin === window.location.origin &&
-      url.pathname.startsWith("/vault-files/")
+      url.pathname.startsWith(withBasePath("/vault-files/"))
     );
   } catch {
     return false;

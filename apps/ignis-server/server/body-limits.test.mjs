@@ -25,11 +25,19 @@ const MAX = 300 * 1024;
 
 const servers = [];
 
-async function start() {
+async function start(basePath = "") {
   const app = express();
-  app.use(bodyLimits());
-  app.post("/api/proxy", (req, res) => res.json({}));
-  app.post("/api/other", (req, res) => res.json({}));
+  const mounted = express.Router();
+
+  mounted.use(bodyLimits());
+  mounted.post("/api/proxy", (req, res) => res.json({}));
+  mounted.post("/api/other", (req, res) => res.json({}));
+
+  if (basePath) {
+    app.use(basePath, mounted);
+  }
+
+  app.use(mounted);
 
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -224,6 +232,40 @@ describe("a compressed body", () => {
     expect(compressed.length).toBeLessThan(MAX);
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual(PROXY_BODY_TOO_LARGE);
+  });
+});
+
+describe("a site mounted under a base path", () => {
+  let base;
+
+  beforeAll(async () => {
+    base = await start("/ignis");
+  });
+
+  it("lets a prefixed proxy envelope between the setting and the allowance through", async () => {
+    const res = await postWithoutContentLength(base, "/ignis/api/proxy", {
+      pad: "x".repeat(MAX * 1.2),
+    });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("answers a prefixed proxy envelope over the allowance with the readable 413", async () => {
+    const res = await postWithoutContentLength(base, "/ignis/api/proxy", {
+      pad: "x".repeat(MAX * 2),
+    });
+
+    expect(res.status).toBe(413);
+    expect(JSON.parse(res.body)).toEqual(PROXY_BODY_TOO_LARGE);
+  });
+
+  it("keeps the plain limit on prefixed other routes", async () => {
+    const res = await postWithoutContentLength(base, "/ignis/api/other", {
+      pad: "x".repeat(MAX + 1),
+    });
+
+    expect(res.status).toBe(413);
+    expect(JSON.parse(res.body)).toEqual({ error: "Request body too large" });
   });
 });
 

@@ -12,6 +12,7 @@ Configure the server through environment variables, set in the `environment:` bl
 | `PORT` | `8080` | Port the server listens on. |
 | `VAULT_ROOT` | `/vaults` | Directory holding your vaults, one sub-folder per vault. |
 | `DATA_ROOT` | `/app/data` | Directory for Ignis state: server plugin config, sync state, and tokens. |
+| `BASE_PATH` | unset | URL path prefix to serve Ignis under, for example `/ignis`. |
 
 ## Obsidian
 

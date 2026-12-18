@@ -1,7 +1,9 @@
+const { withBasePath } = require("@ignis/services");
+
 const BASE = "/api/ext/headless-sync";
 
 async function fetchJson(path, opts = {}) {
-  const res = await fetch(`${BASE}${path}`, opts);
+  const res = await fetch(withBasePath(`${BASE}${path}`), opts);
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));

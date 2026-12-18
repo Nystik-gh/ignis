@@ -1,4 +1,5 @@
 import { Notice } from "obsidian";
+import { withBasePath } from "@ignis/services";
 
 function getVaultId() {
   return window.__currentVaultId || "";
@@ -7,7 +8,7 @@ function getVaultId() {
 function triggerDownload(endpoint, filePath, downloadName) {
   const vaultId = getVaultId();
   const url =
-    `/api/fs/${endpoint}` +
+    withBasePath(`/api/fs/${endpoint}`) +
     `?vault=${encodeURIComponent(vaultId)}` +
     `&path=${encodeURIComponent(filePath)}`;
 
@@ -19,7 +20,8 @@ function triggerDownload(endpoint, filePath, downloadName) {
 
 async function copyIgnisUrl(file) {
   const url =
-    `${window.location.origin}/?vault=${encodeURIComponent(getVaultId())}` +
+    `${window.location.origin}${withBasePath("/")}` +
+    `?vault=${encodeURIComponent(getVaultId())}` +
     `&file=${encodeURIComponent(file.path)}`;
 
   const copied = await writeToClipboard(url);

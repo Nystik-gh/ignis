@@ -1,4 +1,5 @@
 import { Notice } from "obsidian";
+import { withBasePath } from "@ignis/services";
 
 let settings = null;
 let failed = false;
@@ -29,7 +30,7 @@ function onChange(listener) {
 
 async function refresh() {
   try {
-    const res = await fetch("/api/settings");
+    const res = await fetch(withBasePath("/api/settings"));
 
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
@@ -53,7 +54,7 @@ async function refresh() {
 
 async function save(partial) {
   try {
-    const res = await fetch("/api/settings", {
+    const res = await fetch(withBasePath("/api/settings"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(partial),

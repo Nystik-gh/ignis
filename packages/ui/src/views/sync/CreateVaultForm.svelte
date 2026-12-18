@@ -1,4 +1,5 @@
 <script>
+  import { withBasePath } from "@ignis/services";
   import { createEventDispatcher } from "svelte";
   import Button from "../../components/input/Button.svelte";
 
@@ -27,7 +28,8 @@
     creating = true;
 
     try {
-      const res = await fetch("/api/ext/headless-sync/create-remote-vault", {
+      const url = withBasePath("/api/ext/headless-sync/create-remote-vault");
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

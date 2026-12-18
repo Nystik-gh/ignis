@@ -1,5 +1,5 @@
 import { showVaultManager } from "../ui-registry.js";
-import { vaultService } from "@ignis/services";
+import { vaultService, withBasePath } from "@ignis/services";
 import { sendRequest } from "../util/send-request.js";
 
 const listeners = new Map();
@@ -66,7 +66,9 @@ const syncHandlers = {
   },
 
   "file-url": () =>
-    "/vault-files/" + encodeURIComponent(window.__currentVaultId || "") + "/",
+    withBasePath(
+      "/vault-files/" + encodeURIComponent(window.__currentVaultId || "") + "/",
+    ),
 
   "disable-update": () => true,
   update: () => "",

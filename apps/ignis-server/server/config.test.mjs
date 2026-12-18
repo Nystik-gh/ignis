@@ -149,3 +149,28 @@ describe("dev flags", () => {
     expect(config.devForceReadingView).toBe(true);
   });
 });
+
+describe("BASE_PATH", () => {
+  afterEach(() => {
+    delete process.env.BASE_PATH;
+  });
+
+  it("defaults to the root when unset", () => {
+    delete process.env.BASE_PATH;
+
+    expect(loadConfig().basePath).toBe("");
+  });
+
+  it.each([
+    ["", ""],
+    ["/", ""],
+    ["/ignis", "/ignis"],
+    ["/ignis/", "/ignis"],
+    ["ignis", "/ignis"],
+    ["//ignis//", "/ignis"],
+  ])("normalizes %j to %j", (input, expected) => {
+    process.env.BASE_PATH = input;
+
+    expect(loadConfig().basePath).toBe(expected);
+  });
+});

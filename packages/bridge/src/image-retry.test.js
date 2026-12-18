@@ -50,6 +50,22 @@ describe("image-retry", () => {
     expect(url.pathname).toBe("/vault-files/v/a.png");
   });
 
+  it("retries vault images under a base path", () => {
+    window.__ignisBasePath = "/ignis";
+    window.location.href = "http://localhost:8080/ignis/";
+    initImageRetry();
+    const img = fakeImg(
+      "http://localhost:8080/ignis/vault-files/v/a.png?vault=v",
+    );
+
+    fireError(img);
+    vi.advanceTimersByTime(500);
+
+    const url = new URL(img.src);
+    expect(url.pathname).toBe("/ignis/vault-files/v/a.png");
+    expect(url.searchParams.get("ignis-retry")).toBe("1");
+  });
+
   it("ignores images outside /vault-files/", () => {
     initImageRetry();
     const img = fakeImg("https://example.com/vault-files/a.png");

@@ -1,4 +1,5 @@
 <script>
+  import { withBasePath } from "@ignis/services";
   import { createEventDispatcher, onMount } from "svelte";
   import Modal from "../components/layout/Modal.svelte";
   import VaultList from "./sync/VaultList.svelte";
@@ -24,7 +25,8 @@
     error = "";
 
     try {
-      const res = await fetch("/api/ext/headless-sync/remote-vaults");
+      const url = withBasePath("/api/ext/headless-sync/remote-vaults");
+      const res = await fetch(url);
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -45,7 +47,7 @@
     error = "";
 
     try {
-      const res = await fetch("/api/ext/headless-sync/setup", {
+      const res = await fetch(withBasePath("/api/ext/headless-sync/setup"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

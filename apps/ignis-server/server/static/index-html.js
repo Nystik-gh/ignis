@@ -4,6 +4,7 @@ const config = require("../config");
 const { getVersion } = require("../version");
 const { versionedSrc } = require("./cache-headers");
 const { getObsidianTerms } = require("./obsidian-terms");
+const { withBasePath } = require("../base-path");
 
 let cachedHtml = null;
 
@@ -43,15 +44,25 @@ function buildIndexHtml() {
   let html = fs.readFileSync(templatePath, "utf-8");
 
   html = html.replace("__OBSIDIAN_TERMS__", scriptJson(getObsidianTerms()));
-  html = html.replace("__IGNIS_UI_SRC__", `ignis-ui.js?v=${version}`);
-  html = html.replace("__SHIM_LOADER_SRC__", `shim-loader.js?v=${version}`);
+  html = html.replace("__IGNIS_BASE_PATH_JSON__", scriptJson(config.basePath));
+  html = html.replaceAll("__BASE_PATH__", config.basePath);
+  html = html.replace(
+    "__IGNIS_UI_SRC__",
+    withBasePath(`ignis-ui.js?v=${version}`),
+  );
+  html = html.replace(
+    "__SHIM_LOADER_SRC__",
+    withBasePath(`shim-loader.js?v=${version}`),
+  );
   html = html.replace(
     "__APP_CSS_SRC__",
-    versionedSrc("app.css", obsidianVersion),
+    withBasePath(versionedSrc("app.css", obsidianVersion)),
   );
   html = html.replace(
     "__OBSIDIAN_SCRIPTS__",
-    JSON.stringify(scripts.map((s) => versionedSrc(s, obsidianVersion))),
+    JSON.stringify(
+      scripts.map((s) => withBasePath(versionedSrc(s, obsidianVersion))),
+    ),
   );
 
   cachedHtml = html;

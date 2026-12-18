@@ -1,5 +1,5 @@
 import { fsShim } from "./fs/index.js";
-import { vaultService } from "@ignis/services";
+import { vaultService, withBasePath } from "@ignis/services";
 import { registerReadTransform } from "./fs/transforms.js";
 import {
   resolveWorkspaceName,
@@ -50,7 +50,7 @@ function fetchVaultInfo(vaultId) {
     const vaultParam = vaultId ? "?vault=" + encodeURIComponent(vaultId) : "";
     const xhr = new XMLHttpRequest();
 
-    xhr.open("GET", "/api/vault/info" + vaultParam, false);
+    xhr.open("GET", withBasePath("/api/vault/info") + vaultParam, false);
     xhr.send();
 
     if (xhr.status === 200) {
@@ -89,7 +89,7 @@ function fetchBootstrap() {
 
     xhr.open(
       "GET",
-      "/api/bootstrap?vault=" + encodeURIComponent(window.__currentVaultId),
+      `${withBasePath("/api/bootstrap")}?vault=${encodeURIComponent(window.__currentVaultId)}`,
       false,
     );
     xhr.send();
@@ -160,7 +160,7 @@ function initMetadataCacheFallback() {
 
     const xhr = new XMLHttpRequest();
 
-    xhr.open("GET", "/api/fs/tree" + vaultParam, false);
+    xhr.open("GET", withBasePath("/api/fs/tree") + vaultParam, false);
     xhr.send();
 
     if (xhr.status === 200) {
@@ -227,7 +227,7 @@ function initCoreSyncGuardFallback() {
   try {
     const xhr = new XMLHttpRequest();
 
-    xhr.open("GET", "/api/plugins", false);
+    xhr.open("GET", withBasePath("/api/plugins"), false);
     xhr.send();
 
     if (xhr.status === 200) {

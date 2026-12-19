@@ -45,3 +45,7 @@ export function isRecentSentOp(path) {
   recentOps.delete(norm);
   return false;
 }
+
+export function forgetSentOps() {
+  recentOps.clear();
+}

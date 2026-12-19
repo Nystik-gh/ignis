@@ -1,4 +1,5 @@
 import { DOCS_URL } from "./errors.js";
+import { forgetSentOps } from "../../fs/echo-guard.js";
 
 const API_URL = "/api/exec";
 const warnedEnvRefusals = new Set();
@@ -95,6 +96,8 @@ function decodeResult(body) {
 export async function execAsync(request, signal) {
   let res;
 
+  forgetSentOps();
+
   try {
     res = await fetch(endpoint(), {
       method: "POST",
@@ -104,6 +107,8 @@ export async function execAsync(request, signal) {
     });
   } catch (err) {
     throw refusalError(0, { error: err.message });
+  } finally {
+    forgetSentOps();
   }
 
   const body = parseBody(await res.text());
@@ -125,6 +130,7 @@ export function execSyncRaw(request) {
   const xhr = new XMLHttpRequest();
   xhr.open("POST", endpoint(), false);
   xhr.setRequestHeader("Content-Type", "application/json");
+  forgetSentOps();
 
   try {
     xhr.send(JSON.stringify({ ...requestBody(request), sync: true }));

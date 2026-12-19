@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execAsync, execSyncRaw } from "./transport.js";
 import { spawnSync } from "./spawn-sync.js";
+import { isRecentSentOp, markSentOp } from "../../fs/echo-guard.js";
 import {
   installWindow,
   removeWindow,
@@ -77,6 +78,55 @@ describe("execAsync", () => {
         code: "EIO",
       });
     }
+  });
+});
+
+describe("sent file operations around a program run", () => {
+  it("execAsync forgets operations sent before the request", async () => {
+    let recentDuringRun;
+
+    stubFetch(() => {
+      recentDuringRun = isRecentSentOp("a.md");
+
+      return { status: 200, body: execResult() };
+    });
+    markSentOp("a.md");
+
+    await execAsync({ binary: "git", argv: [] });
+
+    expect(recentDuringRun).toBe(false);
+  });
+
+  it("execAsync forgets operations sent while the program runs", async () => {
+    stubFetch(() => {
+      markSentOp("a.md");
+
+      return { status: 200, body: execResult() };
+    });
+
+    await execAsync({ binary: "git", argv: [] });
+
+    expect(isRecentSentOp("a.md")).toBe(false);
+  });
+
+  it("execAsync forgets them when the request fails", async () => {
+    stubFetch(() => {
+      markSentOp("a.md");
+      throw new Error("network down");
+    });
+
+    await expect(execAsync({ binary: "git", argv: [] })).rejects.toThrow();
+
+    expect(isRecentSentOp("a.md")).toBe(false);
+  });
+
+  it("execSyncRaw forgets operations sent before the request", () => {
+    stubXhr(() => ({ status: 200, body: execResult() }));
+    markSentOp("a.md");
+
+    execSyncRaw({ binary: "git", argv: [] });
+
+    expect(isRecentSentOp("a.md")).toBe(false);
   });
 });
 

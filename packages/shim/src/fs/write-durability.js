@@ -1,7 +1,7 @@
 // Always-on write durability: a failed writeFile is retried with backoff, or given up at once when the server rejects it.
 // A non-silent write drives the status-bar dirty signal and fires a failure event on give-up; a silent write retries without surfacing.
 
-import { markSentOp } from "./echo-guard.js";
+import { confirmSentOp, markSentOp } from "./echo-guard.js";
 import { isPathInSubtree } from "../util/path.js";
 
 // Only a write lagging past this shows as pending.
@@ -191,11 +191,13 @@ function attempt(path, gen, schedule = serialize) {
       return Promise.resolve(null);
     }
 
-    markSentOp(path);
+    markSentOp(path, { replyHasStat: true });
 
     return transport
       .writeFile(path, current.data, current.encoding)
       .then((result) => {
+        confirmSentOp(path, result);
+
         if (current.onResult && result && result.mtime) {
           current.onResult(result);
         }

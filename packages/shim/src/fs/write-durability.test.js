@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as wd from "./write-durability.js";
+import { isEchoOfSentOp } from "./echo-guard.js";
 
 let transport;
 
@@ -84,6 +85,16 @@ describe("retry on failure", () => {
     await vi.advanceTimersByTimeAsync(1000);
 
     expect(onResult).toHaveBeenCalledWith({ mtime: 1, size: 1 });
+  });
+
+  it("tells a watcher event with a retry reply's stat from one with another stat", async () => {
+    transport.writeFile.mockResolvedValue({ mtime: 77.5, size: 4 });
+    wd.trackWrite("a.md").failure("data", "utf-8", null);
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(isEchoOfSentOp("a.md", { mtime: 77.5, size: 4 })).toBe(true);
+    expect(isEchoOfSentOp("a.md", { mtime: 99, size: 4 })).toBe(false);
   });
 
   it("gives up after the cap: fires onFailure, lists the path, aggregate returns clean", async () => {

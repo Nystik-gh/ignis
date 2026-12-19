@@ -1,7 +1,12 @@
 // Bridges WebSocket file events to the fs shim's metadata/content caches and fs.watch listeners.
 // The WebSocket itself is owned by ws-client.js; this module is a consumer.
 
-import { isRecentSentOp, markedSince, sentOpCount } from "./echo-guard.js";
+import {
+  isEchoOfSentOp,
+  isRecentSentOp,
+  markedSince,
+  sentOpCount,
+} from "./echo-guard.js";
 import { hasUnconfirmedWrite } from "./write-coalescer.js";
 import { isPathInSubtree, normalize } from "../util/path.js";
 
@@ -24,6 +29,10 @@ export function createWatcherClient(
 ) {
   function hasLocalChange(path) {
     return isRecentSentOp(path) || hasUnconfirmedWrite(path);
+  }
+
+  function isOwnWatcherEvent(path, stat) {
+    return isEchoOfSentOp(path, stat) || hasUnconfirmedWrite(path);
   }
 
   function deleteSubtreeExceptUnconfirmed(dir) {
@@ -55,10 +64,10 @@ export function createWatcherClient(
     return removed;
   }
 
-  function handleCreated(msg) {
+  function handleCreated(msg, isOwnChange = hasLocalChange) {
     const { path, stat } = msg;
 
-    if (!path || hasLocalChange(path)) {
+    if (!path || isOwnChange(path, stat)) {
       return false;
     }
 
@@ -90,10 +99,10 @@ export function createWatcherClient(
     return true;
   }
 
-  function handleModified(msg) {
+  function handleModified(msg, isOwnChange = hasLocalChange) {
     const { path, stat } = msg;
 
-    if (!path || hasLocalChange(path)) {
+    if (!path || isOwnChange(path, stat)) {
       return false;
     }
 
@@ -151,9 +160,15 @@ export function createWatcherClient(
     };
   }
 
-  wsClient.subscribe("created", fromSocket(handleCreated));
+  wsClient.subscribe(
+    "created",
+    fromSocket((msg) => handleCreated(msg, isOwnWatcherEvent)),
+  );
   wsClient.subscribe("folder-created", fromSocket(handleFolderCreated));
-  wsClient.subscribe("modified", fromSocket(handleModified));
+  wsClient.subscribe(
+    "modified",
+    fromSocket((msg) => handleModified(msg, isOwnWatcherEvent)),
+  );
   wsClient.subscribe("deleted", fromSocket(handleDeleted));
 
   let treeEtag = null;

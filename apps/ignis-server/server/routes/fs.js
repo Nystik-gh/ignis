@@ -263,7 +263,7 @@ router.post("/writeFile", async (req, res) => {
     const rel = toRelative(req._vaultRoot, resolved);
     const buffered = getPending(resolved) !== null;
 
-    res.json({ ok: true, mtime: result.mtime, size: result.size });
+    res.json({ ok: true, mtime: result.mtime, size: result.size, buffered });
 
     applyToTree(
       req,

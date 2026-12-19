@@ -102,6 +102,17 @@ async function bufferWrite(p, first, second) {
   expect(writeCoalescer.getPending(abs(p))).not.toBeNull();
 }
 
+describe("writeFile reply (WRITE_COALESCE_MS > 0)", () => {
+  it("says whether the write is on disk or buffered", async () => {
+    const onDiskReply = await (await writeFile("reply.md", "v1")).json();
+    const bufferedReply = await (await writeFile("reply.md", "v2")).json();
+
+    expect(onDiskReply.buffered).toBe(false);
+    expect(onDiskReply.mtime).toBe(fs.statSync(abs("reply.md")).mtimeMs);
+    expect(bufferedReply.buffered).toBe(true);
+  });
+});
+
 describe("fs route handlers reconcile the coalescer buffer (WRITE_COALESCE_MS > 0)", () => {
   it("unlink does not resurrect a deleted file", async () => {
     await bufferWrite("x.md", "v1", "v2");

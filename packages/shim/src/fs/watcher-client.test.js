@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createWatcherClient } from "./watcher-client.js";
-import { markSentOp } from "./echo-guard.js";
+import { confirmSentOp, forgetSentOps, markSentOp } from "./echo-guard.js";
 import { MetadataCache } from "./metadata-cache.js";
 import {
   bufferWrite,
@@ -953,5 +953,89 @@ describe("watcher-client resync during browser operations", () => {
     });
 
     expect(metadataCache.get("fetch-after.md")).toMatchObject({ mtime: 99 });
+  });
+});
+
+describe("watcher-client events after a confirmed save", () => {
+  const SAVED = { size: 5, mtime: 1000.5, ctime: 1 };
+  const OTHER = { size: 9, mtime: 2000.25, ctime: 1 };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    forgetSentOps();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const eventHandlerOf = (d, type) =>
+    d.wsClient.subscribe.mock.calls.find((c) => c[0] === type)[1];
+
+  function saved(path) {
+    const d = makeDeps();
+
+    d.store.set(path, { type: "file", ...SAVED });
+    markSentOp(path, { replyHasStat: true });
+    confirmSentOp(path, SAVED);
+
+    return d;
+  }
+
+  it("skips a modified event with the save's stat", () => {
+    const d = saved("note.md");
+
+    eventHandlerOf(d, "modified")({ path: "note.md", stat: { ...SAVED } });
+
+    expect(d.contentCache.invalidate).not.toHaveBeenCalled();
+    expect(d.fsWatch._dispatch).not.toHaveBeenCalled();
+  });
+
+  it("applies a modified event with another stat", () => {
+    const d = saved("note.md");
+
+    eventHandlerOf(d, "modified")({ path: "note.md", stat: OTHER });
+
+    expect(d.store.get("note.md")).toMatchObject({ size: 9, mtime: 2000.25 });
+    expect(d.contentCache.invalidate).toHaveBeenCalledWith("note.md");
+    expect(d.fsWatch._dispatch).toHaveBeenCalledWith("modified", "note.md");
+  });
+
+  it("applies a created event with another stat", () => {
+    const d = saved("note.md");
+
+    eventHandlerOf(d, "created")({ path: "note.md", stat: OTHER });
+
+    expect(d.store.get("note.md")).toMatchObject({ size: 9, mtime: 2000.25 });
+    expect(d.fsWatch._dispatch).toHaveBeenCalledWith("created", "note.md");
+  });
+
+  it("skips a modified event with another stat while a write is unconfirmed", () => {
+    const d = saved("note.md");
+
+    bufferWrite("note.md", "newer", "utf-8", null);
+    eventHandlerOf(d, "modified")({ path: "note.md", stat: OTHER });
+    cancelPending("note.md");
+
+    expect(d.store.get("note.md").mtime).toBe(1000.5);
+    expect(d.fsWatch._dispatch).not.toHaveBeenCalled();
+  });
+
+  it("skips a deleted event", () => {
+    const d = saved("note.md");
+
+    eventHandlerOf(d, "deleted")({ path: "note.md" });
+
+    expect(d.store.has("note.md")).toBe(true);
+    expect(d.fsWatch._dispatch).not.toHaveBeenCalled();
+  });
+
+  it("skips the path on a resync that lists another stat", async () => {
+    const d = saved("note.md");
+
+    await resyncWith(d, { "note.md": { type: "file", ...OTHER } });
+
+    expect(d.store.get("note.md").mtime).toBe(1000.5);
+    expect(d.fsWatch._dispatch).not.toHaveBeenCalled();
   });
 });

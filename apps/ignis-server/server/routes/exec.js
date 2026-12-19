@@ -1,9 +1,9 @@
-const express = require("express");
+const { createRouter } = require("../async-router");
 const { sanitizeError } = require("@ignis/server-core");
 const config = require("../config");
 const { broker } = require("../exec/broker");
 
-const router = express.Router();
+const router = createRouter();
 
 const STATUS_BY_CODE = {
   EXEC_INVALID: 400,

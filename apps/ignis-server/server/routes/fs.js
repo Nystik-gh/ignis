@@ -1,4 +1,4 @@
-const express = require("express");
+const { createRouter } = require("../async-router");
 const fs = require("fs");
 const path = require("path");
 const archiver = require("archiver");
@@ -24,7 +24,7 @@ const {
 } = writeCoalescer;
 const bootstrapCache = require("../cache");
 
-const router = express.Router();
+const router = createRouter();
 
 // Resolve the vault root for a request. Reads vault ID from query or body.
 function getVaultRoot(req, res) {
@@ -136,6 +136,11 @@ function guardPath(req, res, source = "query") {
 
   if (p === undefined || p === null) {
     res.status(400).json({ error: "Missing path parameter", code: "EINVAL" });
+    return null;
+  }
+
+  if (typeof p !== "string") {
+    res.status(400).json({ error: "Invalid path parameter", code: "EINVAL" });
     return null;
   }
 
@@ -339,6 +344,15 @@ router.post("/rename", async (req, res) => {
       .json({ error: "Missing oldPath or newPath", code: "EINVAL" });
   }
 
+  if (
+    typeof req.body.oldPath !== "string" ||
+    typeof req.body.newPath !== "string"
+  ) {
+    return res
+      .status(400)
+      .json({ error: "Invalid oldPath or newPath", code: "EINVAL" });
+  }
+
   const oldResolved = resolveVaultPath(vaultRoot, req.body.oldPath);
   const newResolved = resolveVaultPath(vaultRoot, req.body.newPath);
 
@@ -380,6 +394,12 @@ router.post("/copyFile", async (req, res) => {
     return res
       .status(400)
       .json({ error: "Missing src or dest", code: "EINVAL" });
+  }
+
+  if (typeof req.body.src !== "string" || typeof req.body.dest !== "string") {
+    return res
+      .status(400)
+      .json({ error: "Invalid src or dest", code: "EINVAL" });
   }
 
   const srcResolved = resolveVaultPath(vaultRoot, req.body.src);
@@ -556,6 +576,12 @@ router.post("/batch-read", async (req, res) => {
     return res
       .status(400)
       .json({ error: "too many paths in batch-read", code: "EINVAL" });
+  }
+
+  if (paths.some((relPath) => typeof relPath !== "string")) {
+    return res
+      .status(400)
+      .json({ error: "Invalid path in batch-read", code: "EINVAL" });
   }
 
   if (paths.length === 0) {

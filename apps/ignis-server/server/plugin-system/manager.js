@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const express = require("express");
+const { createRouter } = require("../async-router");
 const { discoverPlugins } = require("./discovery");
 const configStore = require("./config-store");
 const { getVersion } = require("../version");
@@ -101,7 +101,7 @@ async function loadPlugin(pluginId) {
 
   await fs.promises.mkdir(dataDir, { recursive: true });
 
-  const router = express.Router();
+  const router = createRouter();
 
   const pluginCtx = {
     config: serverCtx.config,

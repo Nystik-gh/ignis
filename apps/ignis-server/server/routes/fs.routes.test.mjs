@@ -746,6 +746,23 @@ describe("the fs routes' own 4xx answers carry a code", () => {
     });
   });
 
+  it("a path that is not a string is EINVAL", async () => {
+    const invalid = { status: 400, code: "EINVAL" };
+    const asArray = `vault=${VAULT_ID}&path[]=a.md`;
+
+    expect(await answer(await fetch(u(`stat?${asArray}`)))).toEqual(invalid);
+    expect(await answer(await postJson("writeFile", { path: 5 }))).toEqual(
+      invalid,
+    );
+    expect(await answer(await rename(5, "b.md"))).toEqual(invalid);
+    expect(await answer(await rename("a.md", ["b.md"]))).toEqual(invalid);
+    expect(await answer(await copyFile({ a: 1 }, "b.md"))).toEqual(invalid);
+    expect(await answer(await copyFile("a.md", 5))).toEqual(invalid);
+    expect(await answer(await postJson("batch-read", { paths: [5] }))).toEqual(
+      invalid,
+    );
+  });
+
   it("an oversized batch-read is EINVAL", async () => {
     const paths = Array.from({ length: 1001 }, (_, i) => `n${i}.md`);
     const res = await postJson("batch-read", { paths });

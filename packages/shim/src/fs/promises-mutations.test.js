@@ -142,6 +142,45 @@ describe("promises rmdir", () => {
   });
 });
 
+describe("promises rm of a path missing on the server", () => {
+  function makeFsWithFailingRm(code) {
+    const deps = makeDeps();
+
+    deps.transport.rm = vi.fn(async () => {
+      const e = new Error(code);
+
+      e.code = code;
+      throw e;
+    });
+
+    return createFsPromises(
+      deps.metadataCache,
+      deps.contentCache,
+      deps.transport,
+    );
+  }
+
+  it("resolves with force", async () => {
+    const fs = makeFsWithFailingRm("ENOENT");
+
+    await expect(fs.rm("gone.md", { force: true })).resolves.toBeUndefined();
+  });
+
+  it("rejects ENOENT without force", async () => {
+    const fs = makeFsWithFailingRm("ENOENT");
+
+    await expect(fs.rm("gone.md")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rejects any other error with force", async () => {
+    const fs = makeFsWithFailingRm("EACCES");
+
+    await expect(fs.rm("a.md", { force: true })).rejects.toMatchObject({
+      code: "EACCES",
+    });
+  });
+});
+
 describe("promises rename", () => {
   it("drops the content the destination held", async () => {
     const metadataCache = new MetadataCache();

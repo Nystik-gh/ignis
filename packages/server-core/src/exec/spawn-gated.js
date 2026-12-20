@@ -34,7 +34,31 @@ function spawnGated(binary, argv, opts) {
       return;
     }
 
-    if (typeof onSpawn === "function" && child.pid !== undefined) {
+    let completed = false;
+    let timeoutTimer = null;
+    let graceTimer = null;
+    let deadlineTimer = null;
+
+    function clearTimers() {
+      clearTimeout(timeoutTimer);
+      clearTimeout(graceTimer);
+      clearTimeout(deadlineTimer);
+    }
+
+    child.on("error", (err) => {
+      clearTimers();
+
+      if (!completed) {
+        completed = true;
+        reject(err);
+      }
+    });
+
+    if (child.pid === undefined) {
+      return;
+    }
+
+    if (typeof onSpawn === "function") {
       onSpawn(child.pid);
     }
 
@@ -47,16 +71,6 @@ function spawnGated(binary, argv, opts) {
     let exited = false;
     let exitCode = null;
     let exitSignal = null;
-    let completed = false;
-    let timeoutTimer = null;
-    let graceTimer = null;
-    let deadlineTimer = null;
-
-    function clearTimers() {
-      clearTimeout(timeoutTimer);
-      clearTimeout(graceTimer);
-      clearTimeout(deadlineTimer);
-    }
 
     function completeResult() {
       clearTimers();
@@ -138,19 +152,11 @@ function spawnGated(binary, argv, opts) {
       child.stdin.end();
     }
 
-    child.on("error", (err) => {
-      clearTimers();
-
-      if (!completed) {
-        completed = true;
-        reject(err);
-      }
-    });
-
     child.on("exit", (code, signal) => {
       exited = true;
       exitCode = code;
       exitSignal = signal;
+      killProcessGroup(child.pid, "SIGKILL");
       completeAfterGracePeriod();
     });
 

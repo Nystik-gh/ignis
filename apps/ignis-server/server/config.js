@@ -83,6 +83,10 @@ const RESCAN_MIN_INTERVAL_MS = 1000;
 let lastRescanAt = 0;
 
 function getVaultPath(id) {
+  if (typeof id !== "string") {
+    return null;
+  }
+
   return Object.prototype.hasOwnProperty.call(vaults, id) ? vaults[id] : null;
 }
 

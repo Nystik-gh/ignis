@@ -137,6 +137,54 @@ describe.skipIf(isWin32)("spawnGated kill", () => {
     expect(() => process.kill(grandchildPid, 0)).toThrow();
   });
 
+  it("kills a child that ignores SIGTERM when the program itself dies on it", async () => {
+    const script = `
+        const { spawn } = require('child_process');
+        const g = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: 'ignore' });
+        process.stdout.write(String(g.pid));
+        setInterval(() => {}, 1000);
+      `;
+    const result = await run(script, { timeout: 1000 });
+    const childPid = Number(decode(result.stdoutBase64).toString());
+
+    expect(result.timedOut).toBe(true);
+    expect(childPid).toBeGreaterThan(0);
+
+    await sleep(200);
+    expect(isAlive(childPid)).toBe(false);
+  });
+
+  it("kills a child the program leaves running when it exits", async () => {
+    const script = `
+        const { spawn } = require('child_process');
+        const g = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+        g.unref();
+        process.stdout.write(String(g.pid));
+      `;
+    const result = await run(script);
+    const childPid = Number(decode(result.stdoutBase64).toString());
+
+    expect(result.code).toBe(0);
+    expect(result.killed).toBe(false);
+    expect(childPid).toBeGreaterThan(0);
+
+    await sleep(200);
+    expect(isAlive(childPid)).toBe(false);
+  });
+
+  it("rejects when the program cannot be started and has no output streams", async () => {
+    const failed = Object.assign(new EventEmitter(), { pid: undefined });
+    vi.spyOn(childProcess, "spawn").mockReturnValue(failed);
+
+    const pending = spawnGated(node, [], options());
+    failed.emit(
+      "error",
+      Object.assign(new Error("spawn EMFILE"), { code: "EMFILE" }),
+    );
+
+    await expect(pending).rejects.toMatchObject({ code: "EMFILE" });
+  });
+
   it("maxBuffer overrun kills, flags killed, and cuts the crossing chunk to the cap", async () => {
     const result = await run(
       "process.stdout.write('a'.repeat(100000)); setInterval(() => {}, 1000)",

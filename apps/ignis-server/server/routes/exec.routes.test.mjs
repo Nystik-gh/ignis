@@ -116,6 +116,32 @@ describe.skipIf(isWin32)("POST /api/exec runs", () => {
     expect(decode(body.stdoutBase64)).toBe("hi");
   });
 
+  it("writes out buffered writes to the vault before the program runs", async () => {
+    const { writeCoalescer } = require("@ignis/server-core");
+    const note = path.join(vaultDir, "buffered.md");
+
+    writeCoalescer.configure({ writeCoalesceMs: 60000 });
+
+    try {
+      await writeCoalescer.writeCoalesced(note, "first", "utf-8");
+      await writeCoalescer.writeCoalesced(note, "second", "utf-8");
+      expect(writeCoalescer.getPending(note)).not.toBeNull();
+
+      const res = await post(
+        nodeRequest(
+          `process.stdout.write(require('fs').readFileSync(${JSON.stringify(note)}, 'utf8'))`,
+        ),
+      );
+      const body = await res.json();
+
+      expect(decode(body.stderrBase64)).toBe("");
+      expect(decode(body.stdoutBase64)).toBe("second");
+    } finally {
+      writeCoalescer._reset();
+      writeCoalescer.configure({ writeCoalesceMs: 0 });
+    }
+  });
+
   it("runs in the requested vault-relative cwd", async () => {
     const res = await post(
       nodeRequest("process.stdout.write(process.cwd())", { cwd: "sub" }),
@@ -181,6 +207,14 @@ describe.skipIf(isWin32)("POST /api/exec refusals", () => {
 
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ALLOWED_ENV");
+  });
+
+  it("does not log a refused name that is not a valid variable name", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await post(nodeRequest("1", { env: { "A\n[exec] forged": "x" } }));
+
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("rejects a request with no binary", async () => {

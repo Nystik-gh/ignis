@@ -252,6 +252,17 @@ router.post("/writeFile", async (req, res) => {
     return;
   }
 
+  const hasEncoding = req.body.encoding != null;
+
+  if (
+    typeof req.body.content !== "string" ||
+    (hasEncoding && typeof req.body.encoding !== "string")
+  ) {
+    return res
+      .status(400)
+      .json({ error: "Invalid content parameter", code: "EINVAL" });
+  }
+
   try {
     // Ensure parent directory exists
     const dir = path.dirname(resolved);
@@ -287,6 +298,12 @@ router.post("/appendFile", async (req, res) => {
 
   if (!resolved) {
     return;
+  }
+
+  if (typeof req.body.content !== "string") {
+    return res
+      .status(400)
+      .json({ error: "Invalid content parameter", code: "EINVAL" });
   }
 
   try {

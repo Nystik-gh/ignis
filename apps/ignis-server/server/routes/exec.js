@@ -1,5 +1,5 @@
 const { createRouter } = require("../async-router");
-const { sanitizeError } = require("@ignis/server-core");
+const { sanitizeError, writeCoalescer } = require("@ignis/server-core");
 const config = require("../config");
 const { broker } = require("../exec/broker");
 
@@ -21,10 +21,17 @@ const DISABLED = {
   code: "EXEC_DISABLED",
 };
 
+const MAX_LOGGED_ENV_REFUSALS = 100;
+const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const loggedEnvRefusals = new Set();
 
 function logEnvRefusal(name) {
-  if (loggedEnvRefusals.has(name)) {
+  const isLoggable =
+    ENV_NAME_PATTERN.test(name) &&
+    !loggedEnvRefusals.has(name) &&
+    loggedEnvRefusals.size < MAX_LOGGED_ENV_REFUSALS;
+
+  if (!isLoggable) {
     return;
   }
 
@@ -40,6 +47,12 @@ router.post("/", async (req, res) => {
   }
 
   try {
+    const vaultPath = config.getVaultPath(req.body?.vault);
+
+    if (vaultPath) {
+      await writeCoalescer.flushPendingSubtree(vaultPath);
+    }
+
     res.json(await broker.run(req.body));
   } catch (e) {
     const status = STATUS_BY_CODE[e.code];

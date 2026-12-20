@@ -763,6 +763,37 @@ describe("the fs routes' own 4xx answers carry a code", () => {
     );
   });
 
+  it("a vault id that is not a string is ENOVAULT", async () => {
+    const res = await fetch(u(`stat?vault[]=${VAULT_ID}&path=a.md`));
+
+    expect(await answer(res)).toEqual({ status: 404, code: "ENOVAULT" });
+  });
+
+  it("write content or encoding that is not a string is EINVAL", async () => {
+    const invalid = { status: 400, code: "EINVAL" };
+    const objectContent = {
+      path: "a.md",
+      content: { length: 8 },
+      base64: true,
+    };
+    const objectEncoding = {
+      path: "a.md",
+      content: "x",
+      encoding: { flag: "a" },
+    };
+
+    expect(await answer(await postJson("writeFile", objectContent))).toEqual(
+      invalid,
+    );
+    expect(await answer(await postJson("writeFile", objectEncoding))).toEqual(
+      invalid,
+    );
+    expect(await answer(await postJson("appendFile", objectContent))).toEqual(
+      invalid,
+    );
+    expect(exists("a.md")).toBe(false);
+  });
+
   it("an oversized batch-read is EINVAL", async () => {
     const paths = Array.from({ length: 1001 }, (_, i) => `n${i}.md`);
     const res = await postJson("batch-read", { paths });

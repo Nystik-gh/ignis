@@ -95,6 +95,12 @@ describe("getVaultPath", () => {
     expect(config.getVaultPath("hasOwnProperty")).toBe(null);
     expect(config.getVaultPath("__proto__")).toBe(null);
   });
+
+  it("rejects an id that is not a string", () => {
+    const config = loadConfig();
+
+    expect(config.getVaultPath(["realvault"])).toBe(null);
+  });
 });
 
 describe("getVaultPathOrRescan", () => {

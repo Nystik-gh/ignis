@@ -66,6 +66,11 @@ export default defineConfig({
                 { label: "Deploy with Docker", slug: "server/deploy" },
                 { label: "Environment variables", slug: "server/environment" },
                 { label: "Updating", slug: "server/updating" },
+                {
+                  label: "Command execution",
+                  slug: "server/command-execution",
+                },
+                { label: "Obsidian Git", slug: "server/obsidian-git" },
               ],
             },
           ],

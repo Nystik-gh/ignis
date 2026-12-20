@@ -54,9 +54,9 @@ Immediately after the bootstrap response is applied, the client prefetches file 
 | Module               | Implementation                                                                                  |
 | -------------------- | ----------------------------------------------------------------------------------------------- |
 | `fs` / `original-fs` | HTTP transport + client-side metadata cache + 50MB LRU content cache. Full surface.             |
-| `path`               | path-browserify                                                                                 |
+| `path`               | path-browserify for POSIX paths. `path.win32` is Node's win32 implementation.                   |
 | `url`                | Browser URL API wrapper                                                                         |
-| `process`            | Platform/version stubs                                                                          |
+| `process`            | Platform/version stubs. When command execution is enabled, each variable set with `EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ENV_<NAME>` is available in `env` as `<NAME>`. |
 | `crypto`             | `randomBytes`, `randomUUID`, `scrypt` use Web Crypto. `createHash` produces real digests for SHA-1/SHA-256/SHA-512/MD5 via `@noble/hashes`. On plain HTTP at a non-localhost origin, where the browser withholds Web Crypto, the shim fills the gaps it safely can: `crypto.subtle.digest` via `@noble/hashes`, `randomUUID` built from `getRandomValues`; the remaining `subtle` operations reject and report. The UI shows a once-per-origin insecure-context modal, and blocked API calls raise notices. |
 | `electron`           | `ipcRenderer` dispatcher, `webFrame` stubs, `clipboard`, `nativeImage`, `safeStorage` (passthrough, reports unavailable). |
 | `@electron/remote`   | Partial: `clipboard`, `shell`, `dialog` (with a sync file picker workaround), `Menu`, `BrowserWindow`, `nativeTheme`, `session`, `systemPreferences`, `screen`, `nativeImage`, `Notification`, `app`. |
@@ -64,7 +64,7 @@ Immediately after the bootstrap response is applied, the client prefetches file 
 | `os`                 | Identity stubs (`platform()` returns `"linux"`, `hostname()` returns `"localhost"`, etc.).      |
 | `events`             | Standard EventEmitter implementation.                                                           |
 | `util`               | Common helpers (`promisify`, `inherits`, type guards).                                          |
-| `child_process`      | All functions throw "not available in the web version."                                         |
+| `child_process`      | Functions on the child_process module execute the requested binaries on the server using `/api/exec`. `fork` is not supported and throws an error. If command execution is disabled (default), every function fails with `ENOENT`. |
 | `net`                | All classes/functions throw.                                                                    |
 | `tty`                | `isatty()` returns false; the stream constructors throw.                                        |
 | `worker_threads`     | `Worker` throws; `isMainThread` is true.                                                        |
@@ -157,6 +157,7 @@ An Express server that handles filesystem operations, vault management, static f
 - `/api/vault/*` - vault CRUD, config, and manual refresh.
 - `/api/bootstrap` - one-shot cold-start endpoint; returns vault info + list + metadata tree + plugin list as a single pre-compressed response, cached per vault, kept current by watcher and route events, and rebuilt in the background when found stale.
 - `/api/proxy` - cross-origin HTTP proxy used by the fetch, requestUrl, and http shims.
+- `/api/exec` - executes a binary on the server for the `child_process` shim and returns its output once it exits. Only allowlisted binaries are executed, and the working directory must be inside the vault. Returns 403 if command execution is disabled.
 - `/api/version` - Ignis version (SemVer), per-build identifier, and pinned Obsidian version.
 - `/api/settings/*` - read and update the runtime server settings, the ones in Ignis's settings tabs.
 - `/api/plugins/*` - Ignis plugin management (list, enable, disable). __WIP__
@@ -173,7 +174,7 @@ Aside from the built-in [Bridge](#bridge), three kinds of plugin exist in Ignis,
 
 ### Obsidian Plugins
 
-Standard community and core Obsidian plugins. Obsidian evals plugin code with its own require that checks its internal module map first, then falls back to the window-level require, which Ignis replaces with the shim. Plugins that use the filesystem, path utilities, or crypto get shim implementations transparently. Plugins that need child processes, raw sockets, or native addons load but throw on first use; the error message names the missing API.
+Standard community and core Obsidian plugins. Obsidian evals plugin code with its own require that checks its internal module map first, then falls back to the window-level require, which Ignis replaces with the shim. Plugins that use the filesystem, path utilities, or crypto get shim implementations transparently. Plugins that need raw sockets or native addons load but throw on first use; the error message names the missing API. Plugins that use `child_process` can execute binaries on the server if command execution is enabled. Command execution calls fail with `ENOENT` when the feature is disabled.
 
 ### Ignis Plugins
 

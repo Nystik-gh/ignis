@@ -73,7 +73,7 @@ Ignis currently ships as a self-hosted server, with a desktop plugin variant pla
 ## Features
 
 - Core Obsidian: editor, canvas, bases, Web viewer (see [limitations](https://ignis.thiefling.com/docs/using/limitations/#web-pages)), command palette, context menus, themes, and CSS snippets.
-- Most community plugins built on Obsidian's plugin API. Plugins needing Node native modules or `child_process` do not load.
+- Most community plugins built on Obsidian's plugin API. Plugins needing Node native modules do not load. Plugins needing `child_process` can run programs only on a server with [command execution](https://ignis.thiefling.com/docs/server/command-execution/) turned on.
 - File upload (ribbon, right-click, drag-and-drop) and download (files, or folders as ZIP).
 - Multi-vault support with create, open, switch, rename, and delete, and a different vault per browser tab.
 - Live sync between tabs over WebSocket, so edits propagate within a second.

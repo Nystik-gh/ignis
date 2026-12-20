@@ -80,7 +80,8 @@ const postJson = (p, body) =>
     body: JSON.stringify({ vault: VAULT_ID, ...body }),
   });
 
-const writeFile = (p, content) => postJson("writeFile", { path: p, content });
+const writeFile = (p, content, options = {}) =>
+  postJson("writeFile", { path: p, content, ...options });
 const mkdir = (p) => postJson("mkdir", { path: p });
 const rename = (oldPath, newPath) => postJson("rename", { oldPath, newPath });
 const copyFile = (src, dest) => postJson("copyFile", { src, dest });
@@ -205,6 +206,29 @@ describe("appendFile route", () => {
 
     expect(res.ok).toBe(true);
     expect([...fs.readFileSync(abs("a.bin"))]).toEqual([1, 2, 3, 255]);
+  });
+});
+
+describe("writeFile creation precondition", () => {
+  it("creates a missing file when the client expects it to be absent", async () => {
+    const res = await writeFile("new.md", "new content", {
+      expectedAbsent: true,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(onDisk("new.md")).toBe("new content");
+  });
+
+  it("does not overwrite a file created while the client cache was stale", async () => {
+    fs.writeFileSync(abs("wake-race.md"), "content from another client");
+
+    const res = await writeFile("wake-race.md", "", {
+      expectedAbsent: true,
+    });
+
+    expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toMatchObject({ code: "EEXIST" });
+    expect(onDisk("wake-race.md")).toBe("content from another client");
   });
 });
 

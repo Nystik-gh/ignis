@@ -190,6 +190,7 @@ export function createFsSync(metadataCache, contentCache, transport) {
       const encoding =
         typeof options === "object" ? options?.encoding : options;
       const resolved = resolvePath(path);
+      const expectedAbsent = !metadataCache.has(resolved);
       const transformed = applyWriteTransform(resolved, data);
 
       contentCache.set(resolved, transformed);
@@ -230,6 +231,7 @@ export function createFsSync(metadataCache, contentCache, transport) {
       // Fire-and-forget.
       enqueueWrite(resolved, transformed, encoding, applyResult, {
         silent: true,
+        expectedAbsent,
       }).catch(() => {});
     },
 

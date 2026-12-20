@@ -249,14 +249,20 @@ export const transport = {
     return new Uint8Array(buf);
   },
 
-  async writeFile(path, content, encoding) {
+  async writeFile(path, content, encoding, options) {
     const isText = typeof content === "string";
-    return requestJson("POST", "/writeFile", {
+    const params = {
       path: normPath(path),
       content: isText ? content : uint8ToBase64(content),
       encoding: encoding || (isText ? "utf-8" : "binary"),
       base64: !isText,
-    });
+    };
+
+    if (options?.expectedAbsent) {
+      params.expectedAbsent = true;
+    }
+
+    return requestJson("POST", "/writeFile", params);
   },
 
   async appendFile(path, content) {

@@ -378,6 +378,17 @@ describe("transport appendFile", () => {
 });
 
 describe("transport keepalive gating", () => {
+  it("sends the expected-absent write precondition", async () => {
+    await transport.writeFile("new.md", "hello", "utf-8", {
+      expectedAbsent: true,
+    });
+
+    expect(JSON.parse(lastInit().body)).toMatchObject({
+      path: "new.md",
+      expectedAbsent: true,
+    });
+  });
+
   it("sets keepalive on a small write", async () => {
     await transport.writeFile("a.md", "hello", "utf-8");
 

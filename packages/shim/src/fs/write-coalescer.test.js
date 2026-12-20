@@ -62,6 +62,22 @@ describe("client write coalescer", () => {
     expect(hasPending("types.json")).toBe(false);
   });
 
+  it("keeps the expected-absent precondition across buffered writes", async () => {
+    bufferWrite("new.md", "v1", "utf-8", null, {
+      expectedAbsent: true,
+    });
+    bufferWrite("new.md", "v2", "utf-8");
+
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(transport.writeFile).toHaveBeenCalledWith(
+      "new.md",
+      "v2",
+      "utf-8",
+      { expectedAbsent: true },
+    );
+  });
+
   it("flushes distinct paths independently", async () => {
     bufferWrite("a.json", "a", "utf-8");
     bufferWrite("b.json", "b", "utf-8");

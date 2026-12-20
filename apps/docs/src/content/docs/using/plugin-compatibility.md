@@ -9,7 +9,7 @@ Whether a plugin works depends on the APIs it uses. Most plugins are built on Ob
 
 A plugin will not work if it needs any of these:
 
-- **An external program.** Launched through Node's `child_process`.
+- **An external program.** Launched through Node's `child_process`, unless the server has [command execution](/docs/server/command-execution/) turned on.
 - **A raw network socket.** Opened through Node's `net`.
 - **A local server.** Started through Node's `http.createServer`.
 - **A native module.** Loaded from a compiled `.node` binary.

@@ -91,6 +91,21 @@ describe("encoding split: exec/execFile strings, spawn Buffers", () => {
     expect(b.stdout.toString()).toBe("o");
   });
 
+  it("exec hands the callback text in the encoding set on the stream", async () => {
+    stubFetch(() =>
+      ok({ stdoutBase64: base64("hi"), stderrBase64: base64("é") }),
+    );
+    const { cb, done } = deferredCallback();
+
+    const child = exec("tool", cb);
+    child.stdout.setEncoding("hex");
+    const { err, stdout, stderr } = await done;
+
+    expect(err).toBeNull();
+    expect(stdout).toBe("6869");
+    expect(stderr).toBe("é");
+  });
+
   it("spawn emits Buffer chunks, and strings only after setEncoding", async () => {
     stubFetch(() =>
       ok({ stdoutBase64: base64("héllo"), stderrBase64: base64("é") }),

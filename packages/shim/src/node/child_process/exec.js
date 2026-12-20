@@ -3,6 +3,16 @@ import { execError, maxBufferError } from "./errors.js";
 import { normalizeArgs } from "./request.js";
 import { startChild } from "./spawn.js";
 
+function collectedOutput(chunks, encoding) {
+  const isText = chunks.some((chunk) => typeof chunk === "string");
+
+  if (isText) {
+    return chunks.join("");
+  }
+
+  return encodeBuffer(window.Buffer.concat(chunks), encoding);
+}
+
 function attachExecCallback(child, cmd, options, callback) {
   const encoding = options.encoding === undefined ? "utf8" : options.encoding;
   const stdoutChunks = [];
@@ -16,8 +26,8 @@ function attachExecCallback(child, cmd, options, callback) {
   });
 
   child.on("close", (code, signal) => {
-    const stdout = encodeBuffer(window.Buffer.concat(stdoutChunks), encoding);
-    const stderr = encodeBuffer(window.Buffer.concat(stderrChunks), encoding);
+    const stdout = collectedOutput(stdoutChunks, encoding);
+    const stderr = collectedOutput(stderrChunks, encoding);
 
     if (!callback) {
       return;

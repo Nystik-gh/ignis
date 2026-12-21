@@ -1,6 +1,8 @@
 // Pre-fetches vault file contents into the content cache before Obsidian boots, so its startup reads hit the cache instead of the network.
 // The priority slice is awaited and gates boot; the bulk slice streams afterward without blocking it.
 
+import { withBasePath } from "@ignis/services";
+
 const TEXT_EXTENSIONS = new Set([
   ".md",
   ".markdown",
@@ -170,7 +172,7 @@ function selectPrefetchTargets(tree, totalBudget) {
 }
 
 export async function fetchBatch(vaultId, paths) {
-  const res = await fetch("/api/fs/batch-read", {
+  const res = await fetch(withBasePath("/api/fs/batch-read"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ vault: vaultId, paths }),

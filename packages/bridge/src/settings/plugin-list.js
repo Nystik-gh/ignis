@@ -1,3 +1,5 @@
+import { withBasePath } from "@ignis/services";
+
 let plugins = null;
 let failed = false;
 
@@ -11,7 +13,7 @@ function loadFailed() {
 
 async function refresh() {
   try {
-    const res = await fetch("/api/plugins");
+    const res = await fetch(withBasePath("/api/plugins"));
 
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);

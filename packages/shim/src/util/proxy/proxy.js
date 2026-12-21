@@ -1,6 +1,7 @@
 // Sends cross-origin requests through the server proxy and returns the upstream response.
 // Throws an Error with the server's message and code.
 
+import { withBasePath } from "@ignis/services";
 import { arrayBufferToBase64, base64ToArrayBuffer } from "../base64.js";
 import { proxiedBody } from "./proxy-body.js";
 import { isProxyBlock, reportProxyBlock } from "./proxy-block.js";
@@ -39,7 +40,7 @@ async function sendToProxy({ url, method, headers, body, signal }, mode) {
   // Use native fetch to avoid an unnecessary call through the shim. proxy is already same origin.
   const nativeFetch = window.__originalFetch || fetch;
 
-  const res = await nativeFetch("/api/proxy", {
+  const res = await nativeFetch(withBasePath("/api/proxy"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

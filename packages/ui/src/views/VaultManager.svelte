@@ -1,4 +1,5 @@
 <script>
+  import { withBasePath } from "@ignis/services";
   import { onMount } from "svelte";
   import {
     Vault,
@@ -50,7 +51,7 @@
 
   async function fetchVersion() {
     try {
-      const res = await fetch("/api/version");
+      const res = await fetch(withBasePath("/api/version"));
       const data = await res.json();
       version = data.version;
     } catch (e) {

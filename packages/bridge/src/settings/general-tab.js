@@ -1,4 +1,5 @@
 import { setIcon } from "obsidian";
+import { withBasePath } from "@ignis/services";
 import { checkForUpdate } from "../update-check.js";
 import { savedFormat } from "../tab-title.js";
 import * as serverSettings from "./server-settings.js";
@@ -15,17 +16,17 @@ const ICON_LINKS = [
   {
     label: "Discord",
     href: "https://discord.gg/rgyXBAeNMM",
-    icon: "/assets/discord.svg",
+    icon: withBasePath("/assets/discord.svg"),
   },
   {
     label: "Ko-fi",
     href: "https://ko-fi.com/nystik",
-    icon: "/assets/kofi.svg",
+    icon: withBasePath("/assets/kofi.svg"),
   },
   {
     label: "GitHub Sponsors",
     href: "https://github.com/sponsors/Nystik-gh",
-    icon: "/assets/githubsponsors.svg",
+    icon: withBasePath("/assets/githubsponsors.svg"),
   },
 ];
 
@@ -86,7 +87,7 @@ function addHeader(containerEl) {
 
   header.createEl("img", {
     cls: "ignis-header-logo",
-    attr: { src: "/assets/ignis.webp", alt: "Ignis" },
+    attr: { src: withBasePath("/assets/ignis.webp"), alt: "Ignis" },
   });
 
   const info = header.createDiv("ignis-header-info");
@@ -118,7 +119,7 @@ function addHeader(containerEl) {
 
   githubLink.createEl("img", {
     cls: "ignis-github-icon",
-    attr: { src: "/assets/github.svg", alt: "GitHub" },
+    attr: { src: withBasePath("/assets/github.svg"), alt: "GitHub" },
   });
 
   checkForUpdate(version).then((latest) => {

@@ -76,6 +76,7 @@ describe("closeVaultSockets", () => {
 
     server = http.createServer();
     wss = setupWebSocket(server, {
+      basePath: "/ignis",
       getVaultPath: (vaultId) => {
         const vaultPath = path.join(tmpDir, vaultId);
 
@@ -109,6 +110,37 @@ describe("closeVaultSockets", () => {
     const bClosed = closeCode(b1);
     b1.close();
     await bClosed;
+  });
+
+  it("accepts the prefixed WebSocket path", async () => {
+    const prefixed = await new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${base}/ignis/ws?vault=vault-a`);
+      ws.on("open", () => resolve(ws));
+      ws.on("error", reject);
+    });
+
+    expect(prefixed.readyState).toBe(WebSocket.OPEN);
+
+    const closed = closeCode(prefixed);
+    prefixed.close();
+    await closed;
+  });
+
+  it("only handles the root and prefixed WebSocket paths", () => {
+    expect(wss.shouldHandle({ url: "/ws?vault=vault-a" })).toBe(true);
+    expect(wss.shouldHandle({ url: "/ignis/ws?vault=vault-a" })).toBe(true);
+    expect(wss.shouldHandle({ url: "/ignis/other?vault=vault-a" })).toBe(false);
+  });
+
+  it("only handles the root WebSocket path without a base path", () => {
+    const plain = setupWebSocket(http.createServer(), {
+      getVaultPath: () => null,
+    });
+
+    expect(plain.shouldHandle({ url: "/ws?vault=vault-a" })).toBe(true);
+    expect(plain.shouldHandle({ url: "/ignis/ws?vault=vault-a" })).toBe(false);
+
+    plain.close();
   });
 
   it("does nothing for a vault with no clients", () => {

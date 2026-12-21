@@ -4,6 +4,7 @@ const express = require("express");
 const { discoverPlugins } = require("./discovery");
 const configStore = require("./config-store");
 const { getVersion } = require("../version");
+const { withBasePath } = require("../base-path");
 
 let discoveredPlugins = new Map();
 const loadedPlugins = new Map();
@@ -182,8 +183,8 @@ async function enablePluginForVault(pluginId, vaultId) {
     const v = `?v=${getVersion()}`;
     const entry = {
       id: discovered.bundledPluginId,
-      scriptUrl: `/${discovered.bundledPluginId}.js${v}`,
-      cssUrl: `/${discovered.bundledPluginId}.css${v}`,
+      scriptUrl: withBasePath(`/${discovered.bundledPluginId}.js${v}`),
+      cssUrl: withBasePath(`/${discovered.bundledPluginId}.css${v}`),
       manifest: discovered.bundledManifest,
     };
 
@@ -264,8 +265,8 @@ function getVirtualPluginsForVault(vaultId, version) {
 
     result.push({
       id: discovered.bundledPluginId,
-      scriptUrl: `/${discovered.bundledPluginId}.js${v}`,
-      cssUrl: `/${discovered.bundledPluginId}.css${v}`,
+      scriptUrl: withBasePath(`/${discovered.bundledPluginId}.js${v}`),
+      cssUrl: withBasePath(`/${discovered.bundledPluginId}.css${v}`),
       manifest: discovered.bundledManifest,
     });
   }

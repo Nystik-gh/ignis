@@ -85,6 +85,17 @@ async function settledError(promise) {
   return () => error;
 }
 
+describe("base path", () => {
+  it("prefixes API requests with the configured base path", async () => {
+    globalThis.window.__ignisBasePath = "/ignis";
+
+    await transport.stat("a.md");
+
+    const url = new URL(fetchMock.mock.calls.at(-1)[0]);
+    expect(url.pathname).toBe("/ignis/api/fs/stat");
+  });
+});
+
 describe("transport request timeout", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -264,6 +275,8 @@ describe("transport error status", () => {
 });
 
 describe("transport readFileSync", () => {
+  let openedUrls;
+
   function decodeBody(body, mimeOverride) {
     if (mimeOverride === "text/plain; charset=x-user-defined") {
       return String.fromCharCode(
@@ -281,11 +294,14 @@ describe("transport readFileSync", () => {
     responseURL,
     body,
   }) {
+    openedUrls = [];
+
     globalThis.XMLHttpRequest = class {
       mimeOverride = null;
 
       open(method, url) {
         this.url = url;
+        openedUrls.push(url);
       }
 
       overrideMimeType(type) {
@@ -320,6 +336,14 @@ describe("transport readFileSync", () => {
     installXhr({ contentType: "application/octet-stream", body });
 
     expect(transport.readFileSync("a.bin")).toEqual(body);
+  });
+
+  it("prefixes the sync read URL with the base path", () => {
+    window.__ignisBasePath = "/ignis";
+    installXhr({ body: new TextEncoder().encode("ok") });
+
+    expect(transport.readFileSync("a.md", "utf8")).toBe("ok");
+    expect(new URL(openedUrls[0]).pathname).toBe("/ignis/api/fs/readFile");
   });
 
   it("refuses a redirected response", () => {

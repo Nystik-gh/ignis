@@ -10,6 +10,11 @@ const vaultRoot = process.env.VAULT_ROOT || path.join(REPO_ROOT, "vaults");
 
 const dataRoot = process.env.DATA_ROOT || path.join(REPO_ROOT, "data");
 
+const trimmedBasePath = (process.env.BASE_PATH || "")
+  .trim()
+  .replace(/^\/+|\/+$/g, "");
+const basePath = trimmedBasePath ? `/${trimmedBasePath}` : "";
+
 // Ensure required directories exist
 try {
   fs.mkdirSync(vaultRoot, { recursive: true });
@@ -88,6 +93,7 @@ function getVaultPath(id) {
 
 module.exports = {
   port: process.env.PORT || 8080,
+  basePath,
   vaultRoot,
   dataRoot,
   get vaults() {

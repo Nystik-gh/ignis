@@ -24,7 +24,7 @@ function heartbeatSweep(clients) {
 }
 
 function setupWebSocket(server, opts = {}) {
-  const { getVaultPath, originAllowlist } = opts;
+  const { getVaultPath, originAllowlist, hostAllowlist } = opts;
 
   if (typeof getVaultPath !== "function") {
     throw new Error("setupWebSocket: opts.getVaultPath is required");
@@ -134,6 +134,11 @@ function setupWebSocket(server, opts = {}) {
   };
 
   wss.on("connection", (ws, req) => {
+    if (hostAllowlist && !hostAllowlist.allows(req.headers.host)) {
+      ws.close(4003, "Host not allowed");
+      return;
+    }
+
     if (originSet) {
       const origin = req.headers.origin;
 

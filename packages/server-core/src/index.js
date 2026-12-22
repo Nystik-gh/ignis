@@ -12,6 +12,7 @@ const { creationTime } = require("./file-times");
 const { resolveBinary } = require("./exec/resolve-binary");
 const { createExecBroker } = require("./exec/broker");
 const { checkEnvName } = require("./exec/child-env");
+const { createHostAllowlist } = require("./host-allowlist");
 
 module.exports = {
   writeCoalescer,
@@ -26,4 +27,5 @@ module.exports = {
   resolveBinary,
   createExecBroker,
   checkEnvName,
+  createHostAllowlist,
 };

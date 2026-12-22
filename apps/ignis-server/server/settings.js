@@ -19,6 +19,7 @@ const DEFAULTS = {
   // Hosts the browser fetches directly instead of through the proxy; they must send permissive CORS.
   directFetchHosts: [],
   wsOrigins: [],
+  allowedHosts: [],
   // Private IPs/CIDRs the proxy may reach despite the SSRF guard.
   proxyAllowPrivate: [],
   ignoreRules: [
@@ -42,7 +43,7 @@ const FIXED_VALUES = {
 const KEYS = Object.keys(DEFAULTS);
 
 // Env vars only; never persisted to the settings file.
-const ENV_ONLY_KEYS = ["wsOrigins", "proxyAllowPrivate"];
+const ENV_ONLY_KEYS = ["wsOrigins", "allowedHosts", "proxyAllowPrivate"];
 
 // Hard ceiling for request bodies.
 const MAX_BODY_BACKSTOP = 500 * 1024 * 1024;
@@ -70,6 +71,10 @@ function fromEnv() {
 
   if (process.env.WS_ORIGINS) {
     env.wsOrigins = parseList(process.env.WS_ORIGINS);
+  }
+
+  if (process.env.ALLOWED_HOSTS) {
+    env.allowedHosts = parseList(process.env.ALLOWED_HOSTS);
   }
 
   if (process.env.PROXY_ALLOW_PRIVATE_HOSTS) {
@@ -169,8 +174,6 @@ function update(partial) {
 
 module.exports = {
   DEFAULTS,
-  KEYS,
-  ENV_ONLY_KEYS,
   PROXY_MODES,
   TAB_TITLES,
   MAX_BODY_BACKSTOP,

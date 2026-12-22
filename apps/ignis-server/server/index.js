@@ -4,11 +4,13 @@ const compression = require("compression");
 const config = require("./config");
 const settings = require("./settings");
 const { bodyLimits } = require("./body-limits");
+const { createHostGuard } = require("./host-guard");
 const { errorHandler } = require("./error-handler");
 const { cacheControlFor } = require("./static/cache-headers");
 const { buildIndexHtml } = require("./static/index-html");
 const { getObsidianTerms } = require("./static/obsidian-terms");
 const {
+  createHostAllowlist,
   setupWebSocket,
   watcher,
   writeCoalescer,
@@ -75,6 +77,12 @@ app.use((req, res, next) => {
 
   next();
 });
+
+const hostAllowlist = createHostAllowlist(settings.get("allowedHosts"));
+
+if (hostAllowlist) {
+  app.use(createHostGuard(hostAllowlist));
+}
 
 const fsRoutes = require("./routes/fs");
 const vaultRoutes = require("./routes/vault");
@@ -173,6 +181,12 @@ const server = app.listen(config.port, async () => {
   console.log(`[ignis] Vault root: ${config.vaultRoot}`);
   console.log(`[ignis] Vaults: ${Object.keys(config.vaults).join(", ")}`);
 
+  if (hostAllowlist) {
+    console.log(
+      `[ignis] Allowed hosts: ${hostAllowlist.hostnames.join(", ") || "none (no entry of ALLOWED_HOSTS is usable)"}`,
+    );
+  }
+
   if (config.childProcessEnabled) {
     warnChildProcessEnabled();
   }
@@ -202,6 +216,7 @@ const server = app.listen(config.port, async () => {
 const wss = setupWebSocket(server, {
   getVaultPath: config.getVaultPath,
   originAllowlist: settings.get("wsOrigins"),
+  hostAllowlist,
 });
 vaultLifecycle.setWss(wss);
 

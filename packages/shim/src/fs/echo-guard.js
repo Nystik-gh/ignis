@@ -2,18 +2,68 @@
 import { normalize } from "../util/path.js";
 
 const ECHO_SUPPRESS_MS = 1500;
-const recentOps = new Map(); // normalized path -> timestamp
+const MAX_CONFIRMED_STATS = 8;
+// normalized path -> { sentAt, statUnknownAt, confirmedStats }
+const recentOps = new Map();
 // Number of sent operations at the last time we marked.
 const sentOpsAtLastMark = new Map();
 
 let sentOps = 0;
 
-export function markSentOp(path) {
-  const norm = normalize(path);
+function isRecent(timestamp) {
+  return timestamp !== null && Date.now() - timestamp < ECHO_SUPPRESS_MS;
+}
 
-  recentOps.set(norm, Date.now());
+function recentOp(norm) {
+  const op = recentOps.get(norm);
+
+  if (!op) {
+    return null;
+  }
+
+  if (isRecent(op.sentAt)) {
+    return op;
+  }
+
+  recentOps.delete(norm);
+
+  return null;
+}
+
+export function markSentOp(path, { replyHasStat = false } = {}) {
+  const norm = normalize(path);
+  const op = recentOp(norm) || { statUnknownAt: null, confirmedStats: [] };
+
+  op.sentAt = Date.now();
+
+  if (!replyHasStat) {
+    op.statUnknownAt = op.sentAt;
+  }
+
+  recentOps.set(norm, op);
   sentOps++;
   sentOpsAtLastMark.set(norm, sentOps);
+}
+
+export function confirmSentOp(path, reply) {
+  const op = recentOp(normalize(path));
+
+  if (!op) {
+    return;
+  }
+
+  const hasStatOnDisk = typeof reply?.mtime === "number" && !reply.buffered;
+
+  if (!hasStatOnDisk) {
+    op.statUnknownAt = Date.now();
+    return;
+  }
+
+  op.confirmedStats.push({ mtime: reply.mtime, size: reply.size });
+
+  if (op.confirmedStats.length > MAX_CONFIRMED_STATS) {
+    op.confirmedStats.shift();
+  }
 }
 
 export function sentOpCount() {
@@ -33,15 +83,29 @@ export function markedSince(count) {
 }
 
 export function isRecentSentOp(path) {
-  const norm = normalize(path);
-  const ts = recentOps.get(norm);
+  return recentOp(normalize(path)) !== null;
+}
 
-  if (!ts) return false;
+export function isEchoOfSentOp(path, stat) {
+  const op = recentOp(normalize(path));
 
-  if (Date.now() - ts < ECHO_SUPPRESS_MS) {
+  if (!op) {
+    return false;
+  }
+
+  const canCompare =
+    !!stat && !isRecent(op.statUnknownAt) && op.confirmedStats.length > 0;
+
+  if (!canCompare) {
     return true;
   }
 
-  recentOps.delete(norm);
-  return false;
+  return op.confirmedStats.some(
+    (confirmed) =>
+      confirmed.mtime === stat.mtime && confirmed.size === stat.size,
+  );
+}
+
+export function forgetSentOps() {
+  recentOps.clear();
 }

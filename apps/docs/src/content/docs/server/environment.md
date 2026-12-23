@@ -31,6 +31,7 @@ Configure the server through environment variables, set in the `environment:` bl
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `ALLOWED_HOSTS` | unset | Comma-separated allowlist of host names (without scheme or port) that Ignis can be reached by. Requests and WebSocket connections for any other host are refused. Any host is accepted when unset. |
 | `WS_ORIGINS` | unset | Comma-separated allowlist of `Origin` values (with scheme) matched exactly against the browser's request. Any origin is accepted when unset. |
 | `PROXY_ALLOW_PRIVATE_HOSTS` | unset | Comma-separated IPs or IPv4 CIDRs the cross-origin proxy may reach despite its private-address block. When unset, the proxy reaches no private host. Reopens SSRF to the listed targets. |
 
@@ -38,6 +39,7 @@ For example:
 
 ```yaml
     environment:
+      - ALLOWED_HOSTS=localhost,192.168.1.10
       - WS_ORIGINS=https://ignis.example.com
       - PROXY_ALLOW_PRIVATE_HOSTS=192.168.1.10,10.0.0.0/24
 ```

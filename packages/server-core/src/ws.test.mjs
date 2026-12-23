@@ -7,6 +7,7 @@ import os from "os";
 
 const require = createRequire(import.meta.url);
 const { setupWebSocket, heartbeatSweep } = require("./ws.js");
+const { createHostAllowlist } = require("./host-allowlist.js");
 const { WebSocket } = require("ws");
 const watcher = require("./watcher.js");
 
@@ -115,6 +116,39 @@ describe("closeVaultSockets", () => {
     expect(() => wss.closeVaultSockets("vault-never-connected")).not.toThrow();
   });
 
+  it("ignores a message that is not an object", async () => {
+    const ws = await connect("vault-a");
+    const ponged = new Promise((resolve) => ws.on("pong", resolve));
+
+    ws.send("null");
+    ws.ping();
+    await ponged;
+
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+
+    const closed = closeCode(ws);
+    ws.close();
+    await closed;
+  });
+
+  it("survives a refused client sending an invalid frame", async () => {
+    const refused = new WebSocket(`${base}/ws?vault=missing`);
+    const refusedClosed = closeCode(refused);
+
+    refused.on("open", () =>
+      refused._socket.write(Buffer.from([0xff, 0xff, 0xff, 0xff])),
+    );
+    await refusedClosed;
+
+    const fresh = await connect("vault-a");
+
+    expect(fresh.readyState).toBe(WebSocket.OPEN);
+
+    const freshClosed = closeCode(fresh);
+    fresh.close();
+    await freshClosed;
+  });
+
   it("survives a client sending an invalid frame", async () => {
     const bad = await connect("vault-a");
     const badClosed = closeCode(bad);
@@ -129,5 +163,67 @@ describe("closeVaultSockets", () => {
     const freshClosed = closeCode(fresh);
     fresh.close();
     await freshClosed;
+  });
+});
+
+describe("host allowlist", () => {
+  let server;
+  let wss;
+  let port;
+  let tmpDir;
+
+  function connect(host) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?vault=vault-a`, {
+        headers: { Host: host },
+      });
+
+      ws.on("open", () => resolve(ws));
+      ws.on("error", reject);
+    });
+  }
+
+  function closeCode(ws) {
+    return new Promise((resolve) => ws.on("close", (code) => resolve(code)));
+  }
+
+  beforeAll(async () => {
+    tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "ws-host-"));
+    await fs.promises.mkdir(path.join(tmpDir, "vault-a"));
+
+    server = http.createServer();
+    wss = setupWebSocket(server, {
+      getVaultPath: (vaultId) => path.join(tmpDir, vaultId),
+      hostAllowlist: createHostAllowlist(["notes.example.com"]),
+    });
+
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    port = server.address().port;
+  });
+
+  afterAll(async () => {
+    await watcher._reset();
+    wss.close();
+    await new Promise((resolve) => server.close(resolve));
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it("closes a connection for a host that is not listed", async () => {
+    const ws = await connect("evil.example:8080");
+
+    expect(await closeCode(ws)).toBe(4003);
+  });
+
+  it("keeps a connection for a listed host", async () => {
+    const ws = await connect("notes.example.com:8080");
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+
+    const closed = closeCode(ws);
+
+    ws.close();
+    await closed;
   });
 });

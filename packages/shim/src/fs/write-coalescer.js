@@ -1,6 +1,6 @@
 // Coalesces boot-window writes per path so they flush in a few round-trips instead of one per save.
 
-import { markSentOp } from "./echo-guard.js";
+import { confirmSentOp, markSentOp } from "./echo-guard.js";
 import {
   dropRetries,
   hasWriteInProgress,
@@ -51,11 +51,12 @@ export function initWriteCoalescer(t) {
 }
 
 function performWrite(path, data, encoding, onResult, opts) {
-  markSentOp(path);
+  markSentOp(path, { replyHasStat: true });
   const track = trackWrite(path, opts);
 
   return transport.writeFile(path, data, encoding).then(
     (result) => {
+      confirmSentOp(path, result);
       track.success();
 
       if (result && result.mtime && onResult) {

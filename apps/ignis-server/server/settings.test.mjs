@@ -24,11 +24,48 @@ function loadSettings() {
 beforeEach(() => {
   fs.rmSync(SETTINGS_FILE, { force: true });
   delete process.env.IGNORED_PATHS;
+  delete process.env.ALLOWED_HOSTS;
 });
 
 afterAll(() => {
   fs.rmSync(DATA_ROOT, { recursive: true, force: true });
   fs.rmSync(VAULT_ROOT, { recursive: true, force: true });
+});
+
+describe("allowedHosts", () => {
+  it("is empty when ALLOWED_HOSTS is unset or blank", () => {
+    expect(loadSettings().get("allowedHosts")).toEqual([]);
+
+    process.env.ALLOWED_HOSTS = " , ";
+
+    expect(loadSettings().get("allowedHosts")).toEqual([]);
+  });
+
+  it("reads the comma-separated names of ALLOWED_HOSTS", () => {
+    process.env.ALLOWED_HOSTS = "localhost, notes.example.com ,192.168.1.10";
+
+    expect(loadSettings().get("allowedHosts")).toEqual([
+      "localhost",
+      "notes.example.com",
+      "192.168.1.10",
+    ]);
+  });
+
+  it("is not read from or written to the settings file", () => {
+    fs.writeFileSync(
+      SETTINGS_FILE,
+      JSON.stringify({ allowedHosts: ["evil.example"] }),
+    );
+
+    const settings = loadSettings();
+
+    expect(settings.get("allowedHosts")).toEqual([]);
+
+    settings.update({ allowedHosts: ["evil.example"] });
+
+    expect(settings.get("allowedHosts")).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf-8"))).toEqual({});
+  });
 });
 
 describe("ignoreRules", () => {

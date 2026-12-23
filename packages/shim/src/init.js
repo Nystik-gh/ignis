@@ -1,4 +1,5 @@
 import { fsShim } from "./fs/index.js";
+import { processShim } from "./process.js";
 import { vaultService } from "@ignis/services";
 import { registerReadTransform } from "./fs/transforms.js";
 import {
@@ -36,7 +37,12 @@ function applyServerSettings(s) {
   window.__ignis.flags = {
     suppressWriteFailures: s.devSuppressWriteFailures === true,
     forceReadingView: s.devForceReadingView === true,
+    childProcess: s.childProcessEnabled === true,
   };
+
+  if (window.__ignis.flags.childProcess) {
+    Object.assign(processShim.env, s.childProcessEnv);
+  }
 
   setSilentByDefault(window.__ignis.flags.suppressWriteFailures);
 }

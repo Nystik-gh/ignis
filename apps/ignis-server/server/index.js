@@ -4,11 +4,13 @@ const compression = require("compression");
 const config = require("./config");
 const settings = require("./settings");
 const { bodyLimits } = require("./body-limits");
+const { createHostGuard } = require("./host-guard");
 const { errorHandler } = require("./error-handler");
 const { cacheControlFor } = require("./static/cache-headers");
 const { buildIndexHtml } = require("./static/index-html");
 const { getObsidianTerms } = require("./static/obsidian-terms");
 const {
+  createHostAllowlist,
   setupWebSocket,
   watcher,
   writeCoalescer,
@@ -24,6 +26,7 @@ const {
   getPluginDataDir,
 } = require("./plugin-system/manager");
 const obCli = require("./obsidian-account/ob-cli");
+const { broker, allowedBinaries } = require("./exec/broker");
 const pluginRoutes = require("./routes/plugins");
 const { flushAll } = writeCoalescer;
 
@@ -75,6 +78,12 @@ app.use((req, res, next) => {
   next();
 });
 
+const hostAllowlist = createHostAllowlist(settings.get("allowedHosts"));
+
+if (hostAllowlist) {
+  app.use(createHostGuard(hostAllowlist));
+}
+
 const fsRoutes = require("./routes/fs");
 const vaultRoutes = require("./routes/vault");
 const proxyRoutes = require("./routes/proxy");
@@ -82,6 +91,7 @@ const versionRoutes = require("./routes/version");
 const settingsRoutes = require("./routes/settings");
 const bootstrapRoutes = require("./routes/bootstrap");
 const vaultFilesRoutes = require("./routes/vault-files");
+const execRoutes = require("./routes/exec");
 const bootstrapCache = require("./cache");
 const treeReconcile = require("./cache/reconcile");
 const { createMetadataChannel } = require("./cache/metadata-channel");
@@ -97,6 +107,7 @@ app.use("/api/version", versionRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/plugins", pluginRoutes);
 app.use("/api/bootstrap", bootstrapRoutes);
+app.use("/api/exec", execRoutes);
 
 app.use("/vault-files", vaultFilesRoutes);
 
@@ -131,10 +142,54 @@ app.use(express.static(path.join(REPO_ROOT, "packages", "shim", "dist")));
 
 app.use(express.static(config.obsidianAssetsPath));
 
+function warnChildProcessEnabled() {
+  const allowedPaths =
+    allowedBinaries.size > 0
+      ? [...allowedBinaries]
+      : ["none (no entry resolved)"];
+  const allowedEnvNames = config.childProcessEnv.allowed;
+  const setEnvNames = Object.keys(config.childProcessEnv.set);
+
+  console.warn("[exec] EXPERIMENTAL_UNSAFE_CHILD_PROCESS is on.");
+  console.warn(
+    "[exec] Anyone who can reach this instance, and every installed plugin, can run these programs with any arguments as the server user:",
+  );
+
+  for (const allowedPath of allowedPaths) {
+    console.warn(`[exec]   ${allowedPath}`);
+  }
+
+  if (allowedEnvNames.length > 0) {
+    console.warn(
+      `[exec] Plugins may also set the following environment variables: ${allowedEnvNames.join(", ")}`,
+    );
+  }
+
+  if (setEnvNames.length > 0) {
+    console.warn(
+      `[exec] Every program gets the following environment variables: ${setEnvNames.join(", ")}`,
+    );
+  }
+
+  console.warn(
+    "[exec] Allowing git or an interpreter enables arbitrary code execution. See https://ignis.thiefling.com/docs/server/command-execution/",
+  );
+}
+
 const server = app.listen(config.port, async () => {
   console.log(`[ignis] Server running on http://localhost:${config.port}`);
   console.log(`[ignis] Vault root: ${config.vaultRoot}`);
   console.log(`[ignis] Vaults: ${Object.keys(config.vaults).join(", ")}`);
+
+  if (hostAllowlist) {
+    console.log(
+      `[ignis] Allowed hosts: ${hostAllowlist.hostnames.join(", ") || "none (no entry of ALLOWED_HOSTS is usable)"}`,
+    );
+  }
+
+  if (config.childProcessEnabled) {
+    warnChildProcessEnabled();
+  }
 
   getObsidianTerms();
 
@@ -161,6 +216,7 @@ const server = app.listen(config.port, async () => {
 const wss = setupWebSocket(server, {
   getVaultPath: config.getVaultPath,
   originAllowlist: settings.get("wsOrigins"),
+  hostAllowlist,
 });
 vaultLifecycle.setWss(wss);
 
@@ -207,6 +263,7 @@ async function gracefulShutdown(signal) {
 
   await flushAll();
   await shutdownPlugins();
+  await broker.shutdown();
 
   server.close(() => {
     console.log("[ignis] Server closed");

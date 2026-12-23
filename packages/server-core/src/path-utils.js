@@ -124,9 +124,9 @@ function isWithin(child, base) {
 
 // Resolve a client-provided path to an absolute path within a vault.
 // Strips leading slashes so paths from the client are always treated as relative to the vault root.
-// Rejects nullish input so missing-field bugs in callers don't silently target the vault root.
+// Rejects non-string input so missing-field bugs in callers don't silently target the vault root.
 function resolveVaultPath(vaultRoot, relativePath) {
-  if (relativePath === null || relativePath === undefined) {
+  if (typeof relativePath !== "string") {
     return null;
   }
 

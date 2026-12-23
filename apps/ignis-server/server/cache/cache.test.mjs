@@ -462,6 +462,25 @@ describe("bootstrap settings", () => {
       config.devSuppressWriteFailures = false;
     }
   });
+
+  it("carries the child process flag and the operator-set variables from config", async () => {
+    seed("a.md", "a");
+    const original = config.childProcessEnv;
+    config.childProcessEnabled = true;
+    config.childProcessEnv = { allowed: ["TZ"], set: { SSH_ASKPASS: "none" } };
+
+    try {
+      const entry = await bootstrapCache.getOrBuild(VAULT_ID);
+
+      expect(entry.response.settings.childProcessEnabled).toBe(true);
+      expect(entry.response.settings.childProcessEnv).toEqual({
+        SSH_ASKPASS: "none",
+      });
+    } finally {
+      config.childProcessEnabled = false;
+      config.childProcessEnv = original;
+    }
+  });
 });
 
 describe("vault plugin trust", () => {

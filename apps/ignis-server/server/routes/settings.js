@@ -1,4 +1,4 @@
-const express = require("express");
+const { createRouter } = require("../async-router");
 const {
   writeCoalescer,
   watcher,
@@ -8,7 +8,7 @@ const config = require("../config");
 const settings = require("../settings");
 const bootstrapCache = require("../cache");
 
-const router = express.Router();
+const router = createRouter();
 
 const NUMBER_KEYS = [
   "contentCacheBytes",

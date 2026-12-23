@@ -1,4 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from "vitest";
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
@@ -6,6 +15,7 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const CONFIG_ID = require.resolve("./config.js");
+const isWin32 = process.platform === "win32";
 
 // Symlink creation needs privilege or Developer Mode on Windows; skip those cases where it fails.
 let canSymlink = false;
@@ -85,6 +95,12 @@ describe("getVaultPath", () => {
     expect(config.getVaultPath("hasOwnProperty")).toBe(null);
     expect(config.getVaultPath("__proto__")).toBe(null);
   });
+
+  it("rejects an id that is not a string", () => {
+    const config = loadConfig();
+
+    expect(config.getVaultPath(["realvault"])).toBe(null);
+  });
 });
 
 describe("getVaultPathOrRescan", () => {
@@ -147,5 +163,142 @@ describe("dev flags", () => {
 
     expect(config.devSuppressWriteFailures).toBe(true);
     expect(config.devForceReadingView).toBe(true);
+  });
+});
+
+describe("child process bridge", () => {
+  afterEach(() => {
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith("EXPERIMENTAL_UNSAFE_CHILD_PROCESS")) {
+        delete process.env[key];
+      }
+    }
+
+    vi.restoreAllMocks();
+  });
+
+  it("is off with no binaries and no variables when nothing is set", () => {
+    const config = loadConfig();
+
+    expect(config.childProcessEnabled).toBe(false);
+    expect(config.childProcessBinaries).toEqual([]);
+    expect(config.childProcessEnv).toEqual({ allowed: [], set: {} });
+  });
+
+  it("stays off for any other value, logging the docs page without the enabling value", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    for (const value of [
+      "true",
+      "1",
+      "I-ACCEPT-REMOTE-CODE-EXECUTION",
+      "i-accept-remote-code-execution ",
+    ]) {
+      process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS = value;
+
+      expect(loadConfig().childProcessEnabled, value).toBe(false);
+    }
+
+    const warnings = warn.mock.calls.flat().join(" ");
+
+    expect(warnings).toContain("docs/server/command-execution");
+    expect(warnings).not.toContain("i-accept-remote-code-execution");
+  });
+
+  it("stays off without a log line when the variable is empty", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS = "";
+
+    expect(loadConfig().childProcessEnabled).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(isWin32)("is on when the variable holds the enabling value", () => {
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS =
+      "i-accept-remote-code-execution";
+
+    expect(loadConfig().childProcessEnabled).toBe(true);
+  });
+
+  it.runIf(isWin32)("stays off on Windows with the enabling value", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS =
+      "i-accept-remote-code-execution";
+
+    expect(loadConfig().childProcessEnabled).toBe(false);
+  });
+
+  it("splits the binaries list on commas, trimming entries and dropping empty ones", () => {
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_BINARIES =
+      " git , /usr/bin/ssh,,  ,node ";
+
+    expect(loadConfig().childProcessBinaries).toEqual([
+      "git",
+      "/usr/bin/ssh",
+      "node",
+    ]);
+  });
+
+  it("reads no environment variable settings while the bridge is off", () => {
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ALLOWED_ENV = "TZ_EXTRA";
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ENV_SSH_ASKPASS = "none";
+
+    expect(loadConfig().childProcessEnv).toEqual({ allowed: [], set: {} });
+  });
+});
+
+describe.skipIf(isWin32)("child process environment variables", () => {
+  let warnSpy;
+
+  beforeEach(() => {
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS =
+      "i-accept-remote-code-execution";
+    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith("EXPERIMENTAL_UNSAFE_CHILD_PROCESS")) {
+        delete process.env[key];
+      }
+    }
+
+    vi.restoreAllMocks();
+  });
+
+  it("gives every program each prefixed variable, with any value", () => {
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ENV_SSH_ASKPASS = "none";
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ENV_GIT_AUTHOR_NAME =
+      "Ann, B=c d";
+
+    expect(loadConfig().childProcessEnv.set).toEqual({
+      SSH_ASKPASS: "none",
+      GIT_AUTHOR_NAME: "Ann, B=c d",
+    });
+  });
+
+  it("splits the allowed names on commas", () => {
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ALLOWED_ENV =
+      " OBSIDIAN_GIT , GIT_TRACE,,";
+
+    expect(loadConfig().childProcessEnv.allowed).toEqual([
+      "OBSIDIAN_GIT",
+      "GIT_TRACE",
+    ]);
+  });
+
+  it("skips and logs a name the server owns or that is not a valid name", () => {
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ALLOWED_ENV =
+      "PATH,A-B,OBSIDIAN_GIT";
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ENV_HOME = "/x";
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ENV_ = "x";
+
+    const { childProcessEnv } = loadConfig();
+    const warnings = warnSpy.mock.calls.flat().join(" ");
+
+    expect(childProcessEnv).toEqual({ allowed: ["OBSIDIAN_GIT"], set: {} });
+    expect(warnings).toContain("PATH");
+    expect(warnings).toContain("A-B");
+    expect(warnings).toContain("HOME");
   });
 });

@@ -102,6 +102,17 @@ async function bufferWrite(p, first, second) {
   expect(writeCoalescer.getPending(abs(p))).not.toBeNull();
 }
 
+describe("writeFile reply (WRITE_COALESCE_MS > 0)", () => {
+  it("says whether the write is on disk or buffered", async () => {
+    const onDiskReply = await (await writeFile("reply.md", "v1")).json();
+    const bufferedReply = await (await writeFile("reply.md", "v2")).json();
+
+    expect(onDiskReply.buffered).toBe(false);
+    expect(onDiskReply.mtime).toBe(fs.statSync(abs("reply.md")).mtimeMs);
+    expect(bufferedReply.buffered).toBe(true);
+  });
+});
+
 describe("fs route handlers reconcile the coalescer buffer (WRITE_COALESCE_MS > 0)", () => {
   it("unlink does not resurrect a deleted file", async () => {
     await bufferWrite("x.md", "v1", "v2");
@@ -733,6 +744,54 @@ describe("the fs routes' own 4xx answers carry a code", () => {
       status: 403,
       code: "EACCES",
     });
+  });
+
+  it("a path that is not a string is EINVAL", async () => {
+    const invalid = { status: 400, code: "EINVAL" };
+    const asArray = `vault=${VAULT_ID}&path[]=a.md`;
+
+    expect(await answer(await fetch(u(`stat?${asArray}`)))).toEqual(invalid);
+    expect(await answer(await postJson("writeFile", { path: 5 }))).toEqual(
+      invalid,
+    );
+    expect(await answer(await rename(5, "b.md"))).toEqual(invalid);
+    expect(await answer(await rename("a.md", ["b.md"]))).toEqual(invalid);
+    expect(await answer(await copyFile({ a: 1 }, "b.md"))).toEqual(invalid);
+    expect(await answer(await copyFile("a.md", 5))).toEqual(invalid);
+    expect(await answer(await postJson("batch-read", { paths: [5] }))).toEqual(
+      invalid,
+    );
+  });
+
+  it("a vault id that is not a string is ENOVAULT", async () => {
+    const res = await fetch(u(`stat?vault[]=${VAULT_ID}&path=a.md`));
+
+    expect(await answer(res)).toEqual({ status: 404, code: "ENOVAULT" });
+  });
+
+  it("write content or encoding that is not a string is EINVAL", async () => {
+    const invalid = { status: 400, code: "EINVAL" };
+    const objectContent = {
+      path: "a.md",
+      content: { length: 8 },
+      base64: true,
+    };
+    const objectEncoding = {
+      path: "a.md",
+      content: "x",
+      encoding: { flag: "a" },
+    };
+
+    expect(await answer(await postJson("writeFile", objectContent))).toEqual(
+      invalid,
+    );
+    expect(await answer(await postJson("writeFile", objectEncoding))).toEqual(
+      invalid,
+    );
+    expect(await answer(await postJson("appendFile", objectContent))).toEqual(
+      invalid,
+    );
+    expect(exists("a.md")).toBe(false);
   });
 
   it("an oversized batch-read is EINVAL", async () => {

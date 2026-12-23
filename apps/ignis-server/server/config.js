@@ -1,6 +1,6 @@
 const path = require("path");
 const fs = require("fs");
-const { toVaultRel } = require("@ignis/server-core");
+const { toVaultRel, checkEnvName } = require("@ignis/server-core");
 
 const REPO_ROOT = path.join(__dirname, "..", "..", "..");
 
@@ -83,8 +83,78 @@ const RESCAN_MIN_INTERVAL_MS = 1000;
 let lastRescanAt = 0;
 
 function getVaultPath(id) {
+  if (typeof id !== "string") {
+    return null;
+  }
+
   return Object.prototype.hasOwnProperty.call(vaults, id) ? vaults[id] : null;
 }
+
+const CHILD_PROCESS_ENABLING_VALUE = "i-accept-remote-code-execution";
+const CHILD_PROCESS_ENV_PREFIX = "EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ENV_";
+
+function splitList(value) {
+  return (value || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function keepValidEnvNames(names) {
+  return names.filter((name) => {
+    try {
+      checkEnvName(name);
+      return true;
+    } catch (e) {
+      console.warn(`[exec] ${e.message}; skipped`);
+      return false;
+    }
+  });
+}
+
+function readChildProcessEnv() {
+  const setNames = Object.keys(process.env)
+    .filter((key) => key.startsWith(CHILD_PROCESS_ENV_PREFIX))
+    .map((key) => key.slice(CHILD_PROCESS_ENV_PREFIX.length));
+
+  return {
+    allowed: keepValidEnvNames(
+      splitList(process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_ALLOWED_ENV),
+    ),
+    set: Object.fromEntries(
+      keepValidEnvNames(setNames).map((name) => [
+        name,
+        process.env[CHILD_PROCESS_ENV_PREFIX + name],
+      ]),
+    ),
+  };
+}
+
+function isChildProcessEnabled() {
+  const value = process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS;
+
+  if (!value) {
+    return false;
+  }
+
+  if (value !== CHILD_PROCESS_ENABLING_VALUE) {
+    console.warn(
+      "[exec] EXPERIMENTAL_UNSAFE_CHILD_PROCESS is not set to the correct value. See docs: https://ignis.thiefling.com/docs/server/command-execution/",
+    );
+    return false;
+  }
+
+  if (process.platform === "win32") {
+    console.warn(
+      "[exec] EXPERIMENTAL_UNSAFE_CHILD_PROCESS is not supported on Windows.",
+    );
+    return false;
+  }
+
+  return true;
+}
+
+const childProcessEnabled = isChildProcessEnabled();
 
 module.exports = {
   port: process.env.PORT || 8080,
@@ -137,6 +207,14 @@ module.exports = {
 
   devSuppressWriteFailures: process.env.DEV_SUPPRESS_WRITE_FAILURES === "true",
   devForceReadingView: process.env.DEV_FORCE_READING_VIEW === "true",
+
+  childProcessEnabled,
+  childProcessBinaries: splitList(
+    process.env.EXPERIMENTAL_UNSAFE_CHILD_PROCESS_BINARIES,
+  ),
+  childProcessEnv: childProcessEnabled
+    ? readChildProcessEnv()
+    : { allowed: [], set: {} },
 
   obsidianAssetsPath:
     process.env.OBSIDIAN_ASSETS_PATH ||

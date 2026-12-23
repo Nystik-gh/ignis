@@ -28,3 +28,5 @@ Only use this for LAN access. Do not serve a public, internet-facing endpoint ov
 - **Chromium (Chrome, Edge, Brave, Opera, Vivaldi):** open `chrome://flags/#unsafely-treat-insecure-origin-as-secure` (Edge and Brave expose the same flag at `edge://flags` and `brave://flags`), set it to **Enabled**, enter the Ignis origin such as `http://192.168.1.10:8080` (comma-separate several), and relaunch the browser.
 - **Firefox:** in `about:config`, add the host to `dom.securecontext.allowlist` (comma-separated). A reverse proxy is more reliable since Firefox may attempt to upgrade resource requests to HTTPS which can break asset loading.
 - **Safari:** has no equivalent setting so requires the use of TLS.
+
+An instance served over plain HTTP without authentication should also set [`ALLOWED_HOSTS`](/docs/security/hardening/#allowed-hosts), which stops other websites from reaching it through your browser.

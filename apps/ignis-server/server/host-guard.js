@@ -28,9 +28,10 @@ function createHostGuard(hostAllowlist) {
     }
 
     logRefusal(req.headers.host);
-    res
-      .status(403)
-      .json({ error: "Host not allowed", code: "HOST_NOT_ALLOWED" });
+    res.status(403).json({
+      error: "This host name is not in ALLOWED_HOSTS",
+      code: "HOST_NOT_ALLOWED",
+    });
   };
 }
 

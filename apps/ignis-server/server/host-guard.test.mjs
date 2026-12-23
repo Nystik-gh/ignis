@@ -80,7 +80,10 @@ describe("createHostGuard", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const handled = await serve(["notes.example.com"]);
-    const refused = { error: "Host not allowed", code: "HOST_NOT_ALLOWED" };
+    const refused = {
+      error: "This host name is not in ALLOWED_HOSTS",
+      code: "HOST_NOT_ALLOWED",
+    };
 
     for (const attempt of [
       { method: "GET", path: "/api/vault/list" },

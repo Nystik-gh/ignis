@@ -49,6 +49,8 @@ services:
       # match these to your host user (run: id)
       - PUID=1000
       - PGID=1000
+      # add any other host name or IP you open Ignis with, such as ignis.example.com
+      - ALLOWED_HOSTS=localhost
     volumes:
       - ./vaults:/vaults
       - ./data:/app/data

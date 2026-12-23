@@ -193,8 +193,13 @@ function attempt(path, gen, schedule = serialize) {
 
     markSentOp(path, { replyHasStat: true });
 
-    return transport
-      .writeFile(path, current.data, current.encoding)
+    const write = current.expectedAbsent
+      ? transport.writeFile(path, current.data, current.encoding, {
+          expectedAbsent: true,
+        })
+      : transport.writeFile(path, current.data, current.encoding);
+
+    return write
       .then((result) => {
         confirmSentOp(path, result);
 
@@ -320,6 +325,7 @@ export function trackWrite(path, opts) {
       current.data = data;
       current.encoding = encoding;
       current.onResult = onResult;
+      current.expectedAbsent = !!opts?.expectedAbsent;
       current.status = "retrying";
       current.overThreshold = true;
       current.attempts = 1;

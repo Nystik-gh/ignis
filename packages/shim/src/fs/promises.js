@@ -229,6 +229,7 @@ export function createFsPromises(metadataCache, contentCache, transport) {
       const encoding =
         typeof options === "object" ? options?.encoding : options;
       const resolved = resolvePath(path);
+      const expectedAbsent = !metadataCache.has(resolved);
       const transformed = applyWriteTransform(resolved, data);
 
       contentCache.set(resolved, transformed);
@@ -263,7 +264,13 @@ export function createFsPromises(metadataCache, contentCache, transport) {
       metadataCache.set(resolved, written);
 
       if (isBooting() && size <= COALESCE_MAX_BYTES) {
-        bufferWrite(resolved, transformed, encoding, applyResult);
+        bufferWrite(
+          resolved,
+          transformed,
+          encoding,
+          applyResult,
+          expectedAbsent ? { expectedAbsent: true } : undefined,
+        );
         return;
       }
 
@@ -273,7 +280,13 @@ export function createFsPromises(metadataCache, contentCache, transport) {
       }
 
       try {
-        await enqueueWrite(resolved, transformed, encoding, applyResult);
+        await enqueueWrite(
+          resolved,
+          transformed,
+          encoding,
+          applyResult,
+          expectedAbsent ? { expectedAbsent: true } : undefined,
+        );
       } catch {
         // The durability queue owns retrying a failed write, so resolve optimistically.
         // A lost write surfaces through the status-bar signal and the give-up Notice.

@@ -17,7 +17,7 @@ export const COALESCE_MAX_BYTES = 32 * 1024;
 
 let transport = null;
 let listenersBound = false;
-const pending = new Map(); // path -> { data, encoding, onResult, quiet, max }
+const pending = new Map(); // path -> { data, encoding, onResult, opts, quiet, max }
 const tails = new Map(); // path -> promise of the last operation queued on that path
 
 // Set by init.js on the bootstrap path, cleared at layout-ready.
@@ -53,8 +53,11 @@ export function initWriteCoalescer(t) {
 function performWrite(path, data, encoding, onResult, opts) {
   markSentOp(path, { replyHasStat: true });
   const track = trackWrite(path, opts);
+  const write = opts?.expectedAbsent
+    ? transport.writeFile(path, data, encoding, { expectedAbsent: true })
+    : transport.writeFile(path, data, encoding);
 
-  return transport.writeFile(path, data, encoding).then(
+  return write.then(
     (result) => {
       confirmSentOp(path, result);
       track.success();
@@ -168,19 +171,25 @@ function flushPending(path) {
   pending.delete(path);
 
   enqueue(path, () =>
-    performWrite(path, entry.data, entry.encoding, entry.onResult),
+    performWrite(path, entry.data, entry.encoding, entry.onResult, entry.opts),
   ).catch(() => {
     // performWrite handed the failure to the durability queue; nothing more to do here.
   });
 }
 
-export function bufferWrite(path, data, encoding, onResult) {
+export function bufferWrite(path, data, encoding, onResult, opts) {
   const entry = pending.get(path) || { max: null };
 
   clearTimeout(entry.quiet);
   entry.data = data;
   entry.encoding = encoding;
   entry.onResult = onResult;
+  entry.opts = {
+    ...entry.opts,
+    ...opts,
+    expectedAbsent:
+      !!entry.opts?.expectedAbsent || !!opts?.expectedAbsent || undefined,
+  };
   entry.quiet = setTimeout(() => flushPending(path), QUIET_MS);
 
   if (!entry.max) {

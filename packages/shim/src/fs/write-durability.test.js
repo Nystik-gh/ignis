@@ -60,6 +60,20 @@ describe("pending threshold", () => {
 });
 
 describe("retry on failure", () => {
+  it("keeps the expected-absent precondition on retry", async () => {
+    const track = wd.trackWrite("new.md", { expectedAbsent: true });
+    track.failure("payload", "utf-8", null);
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(transport.writeFile).toHaveBeenCalledWith(
+      "new.md",
+      "payload",
+      "utf-8",
+      { expectedAbsent: true },
+    );
+  });
+
   it("retries a failed write and clears once it lands", async () => {
     const track = wd.trackWrite("a.md");
     track.failure("payload", "utf-8", null);

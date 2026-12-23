@@ -244,7 +244,7 @@ router.get("/readFile", async (req, res) => {
   }
 });
 
-// POST /api/fs/writeFile { path, content, encoding?, base64?, vault? }
+// POST /api/fs/writeFile { path, content, encoding?, base64?, expectedAbsent?, vault? }
 router.post("/writeFile", async (req, res) => {
   const resolved = guardPath(req, res, "body");
 
@@ -275,9 +275,20 @@ router.post("/writeFile", async (req, res) => {
       data = Buffer.from(req.body.content, "base64");
     }
 
-    const result = await writeCoalesced(resolved, data, encoding);
+    const expectedAbsent = req.body.expectedAbsent === true;
+    const result = expectedAbsent
+      ? await supersedePending(resolved, async () => {
+          await fs.promises.writeFile(resolved, data, {
+            encoding: encoding === "binary" ? undefined : encoding,
+            flag: "wx",
+          });
+
+          const stat = await fs.promises.stat(resolved);
+          return { mtime: stat.mtimeMs, size: stat.size };
+        })
+      : await writeCoalesced(resolved, data, encoding);
     const rel = toRelative(req._vaultRoot, resolved);
-    const buffered = getPending(resolved) !== null;
+    const buffered = !expectedAbsent && getPending(resolved) !== null;
 
     res.json({ ok: true, mtime: result.mtime, size: result.size, buffered });
 
@@ -285,10 +296,10 @@ router.post("/writeFile", async (req, res) => {
       req,
       buffered
         ? bufferedWriteEvent(resolved, rel, result)
-        : { type: "modified", path: rel },
+        : { type: expectedAbsent ? "created" : "modified", path: rel },
     );
   } catch (e) {
-    res.status(500).json(sanitizeError(e));
+    res.status(e.code === "EEXIST" ? 409 : 500).json(sanitizeError(e));
   }
 });
 

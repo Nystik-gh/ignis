@@ -116,6 +116,39 @@ describe("closeVaultSockets", () => {
     expect(() => wss.closeVaultSockets("vault-never-connected")).not.toThrow();
   });
 
+  it("ignores a message that is not an object", async () => {
+    const ws = await connect("vault-a");
+    const ponged = new Promise((resolve) => ws.on("pong", resolve));
+
+    ws.send("null");
+    ws.ping();
+    await ponged;
+
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+
+    const closed = closeCode(ws);
+    ws.close();
+    await closed;
+  });
+
+  it("survives a refused client sending an invalid frame", async () => {
+    const refused = new WebSocket(`${base}/ws?vault=missing`);
+    const refusedClosed = closeCode(refused);
+
+    refused.on("open", () =>
+      refused._socket.write(Buffer.from([0xff, 0xff, 0xff, 0xff])),
+    );
+    await refusedClosed;
+
+    const fresh = await connect("vault-a");
+
+    expect(fresh.readyState).toBe(WebSocket.OPEN);
+
+    const freshClosed = closeCode(fresh);
+    fresh.close();
+    await freshClosed;
+  });
+
   it("survives a client sending an invalid frame", async () => {
     const bad = await connect("vault-a");
     const badClosed = closeCode(bad);

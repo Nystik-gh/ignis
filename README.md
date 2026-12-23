@@ -37,7 +37,9 @@ Ignis is under active development as my daily driver for note taking. It's still
 
 ## Quick start
 
-Run Ignis with Docker Compose. Use the following compose file for a basic setup.
+### Docker Compose
+
+Use the following compose file for a basic setup.
 
 ```yaml
 services:
@@ -62,6 +64,36 @@ volumes:
 ```
 
 Save it as `docker-compose.yml`, then run `docker compose up -d` and open `http://localhost:8080`. The first start pulls Obsidian from its official source, so give it a minute or two. With no vaults yet, Ignis opens the vault manager to create your first one.
+
+### NixOS
+
+Basic setup with flakes.
+
+```nix
+{
+  ...
+  inputs.ignis.url = "github:nystik-gh/ignis";
+
+  outputs = { self, nixpkgs, ignis, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ignis.nixosModules.default
+        {
+          services.ignis-server = {
+            enable = true;
+            port = 8080;
+            openFirewall = true;
+            obsidianAssetsDir = "/var/lib/ignis-server/obsidian-app";
+            dataDir = "/var/lib/ignis-server/data";
+            vaultsDir = "/var/lib/ignis-server/vaults";
+          };
+        }
+      ];
+    };
+  };
+}
+```
 
 > [!IMPORTANT]
 > Before exposing Ignis to other machines, put authentication in front of it and serve it over HTTPS. It has no built-in auth, so anyone who reaches an open instance can read and write the whole vault, and outside a secure context (HTTPS, or `localhost`) the browser disables features Ignis needs. See [Remote access](https://ignis.thiefling.com/docs/security/remote-access/) and [Authentication](https://ignis.thiefling.com/docs/security/authentication/).

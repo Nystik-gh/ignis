@@ -23,6 +23,9 @@
   </p>
 </section>
 
+> [!NOTE]
+> I am taking a short break over the holidays, so it might take a while before I get to new issues and pull requests. I'll be back in full after January 10.
+
 ## What is this
 
 Ignis is a compatibility shim that provides browser-compatible implementations of the Electron APIs used by Obsidian, allowing Obsidian to run in a standard browser while keeping your vault on the server. Obsidian is not included in or distributed with this project. The Docker container downloads Obsidian directly from its official source on first run.

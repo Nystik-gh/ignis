@@ -8,6 +8,7 @@ function toOriginSet(list) {
 }
 
 const HEARTBEAT_INTERVAL_MS = 30000;
+const SSE_HEARTBEAT_INTERVAL_MS = 25000;
 
 // Pings each live client every sweep so the connection stays warm through idle-timeout proxies.
 // A client that did not pong since the previous sweep is treated as dead and terminated.
@@ -29,6 +30,10 @@ function refuse(ws, code, reason) {
   ws.close(code, reason);
 }
 
+// Shared transport interface:
+//   { isOpen(), send(payload), close(code, reason) }
+// WebSocket and SSE both register through attachTransport(), so broadcasts,
+// watcher listeners, channel subscriptions, and cleanup live in one place.
 function setupWebSocket(server, opts = {}) {
   const { getVaultPath, originAllowlist, hostAllowlist } = opts;
 
@@ -40,36 +45,151 @@ function setupWebSocket(server, opts = {}) {
 
   const wss = new WebSocketServer({ server, path: "/ws" });
 
-  // Global message handlers: type -> handler(msg, ws).
+  // Global message handlers: type -> handler(msg, transport).
   wss.messageHandlers = new Map();
 
   // Channel-scoped message handlers: channel -> Map<type, handler>.
   const channelHandlers = new Map();
 
-  // Connected clients per vault, for outbound broadcasts.
+  // Connected transports per vault, for outbound broadcasts.
   const clientsByVault = new Map();
 
-  // Per-client channel subscriptions, populated by inbound subscribe-channel / unsubscribe-channel messages.
-  // The broadcast layer uses this to gate channel-scoped broadcasts to only the clients that asked for them.
-  const channelSubsByClient = new WeakMap();
+  // SSE transports kept for shutdown; WebSocket clients are on wss.clients.
+  const sseTransports = new Set();
 
-  function clientHasChannel(ws, channelName) {
-    return channelSubsByClient.get(ws)?.has(channelName) === true;
+  // Per-transport channel subscriptions, populated by inbound subscribe-channel messages.
+  // The broadcast layer uses this to gate channel-scoped broadcasts to only the transports that asked for them.
+  const channelSubsByTransport = new WeakMap();
+
+  function clientHasChannel(transport, channelName) {
+    return channelSubsByTransport.get(transport)?.has(channelName) === true;
   }
 
-  function addClientChannel(ws, channelName) {
-    let set = channelSubsByClient.get(ws);
+  function addClientChannel(transport, channelName) {
+    let set = channelSubsByTransport.get(transport);
 
     if (!set) {
       set = new Set();
-      channelSubsByClient.set(ws, set);
+      channelSubsByTransport.set(transport, set);
     }
 
     set.add(channelName);
   }
 
-  function removeClientChannel(ws, channelName) {
-    channelSubsByClient.get(ws)?.delete(channelName);
+  function removeClientChannel(transport, channelName) {
+    channelSubsByTransport.get(transport)?.delete(channelName);
+  }
+
+  // Registers a transport on a vault and returns a detach function.
+  function attachTransport(vaultId, transport) {
+    if (!clientsByVault.has(vaultId)) {
+      clientsByVault.set(vaultId, new Set());
+    }
+
+    const clients = clientsByVault.get(vaultId);
+    clients.add(transport);
+
+    const vaultPath = getVaultPath(vaultId);
+    watcher.startWatching(vaultId, vaultPath);
+
+    // Per-transport listener that forwards file events.
+    const listener = (event) => {
+      if (transport.isOpen()) {
+        transport.send(JSON.stringify(event));
+      }
+    };
+
+    watcher.addListener(vaultId, listener);
+
+    return function detach() {
+      try {
+        watcher.removeListener(vaultId, listener);
+      } catch {
+        // Watcher already gone.
+      }
+
+      const set = clientsByVault.get(vaultId);
+
+      if (set) {
+        set.delete(transport);
+
+        if (set.size === 0) {
+          clientsByVault.delete(vaultId);
+        }
+      }
+
+      channelSubsByTransport.delete(transport);
+    };
+  }
+
+  function isAuthorized(req, { strictOrigin = false } = {}) {
+    if (hostAllowlist && !hostAllowlist.allows(req.headers.host)) {
+      return false;
+    }
+
+    if (originSet) {
+      const origin = req.headers.origin;
+
+      if (strictOrigin) {
+        if (!origin || !originSet.has(origin)) {
+          return false;
+        }
+      } else if (origin) {
+        // Same-origin EventSource GETs may omit Origin; validate when present.
+        if (!originSet.has(origin)) {
+          return false;
+        }
+      } else {
+        const fetchSite = req.headers["sec-fetch-site"];
+
+        if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  function dispatchIncoming(msg, transport) {
+    if (msg === null || typeof msg !== "object") {
+      return;
+    }
+
+    // Built-in channel-subscription tracking. Plugins don't register handlers for these types.
+    if (msg.type === "subscribe-channel" && typeof msg.channel === "string") {
+      addClientChannel(transport, msg.channel);
+      return;
+    }
+
+    if (
+      msg.type === "unsubscribe-channel" &&
+      typeof msg.channel === "string"
+    ) {
+      removeClientChannel(transport, msg.channel);
+      return;
+    }
+
+    try {
+      if (msg.channel) {
+        const handler = channelHandlers.get(msg.channel)?.get(msg.type);
+
+        if (handler) {
+          handler(msg, transport);
+        }
+      } else {
+        const handler = wss.messageHandlers.get(msg.type);
+
+        if (handler) {
+          handler(msg, transport);
+        }
+      }
+    } catch (e) {
+      console.warn(
+        `[ws] handler for ${msg.channel ? msg.channel + ":" : ""}${msg.type} threw:`,
+        e.message,
+      );
+    }
   }
 
   wss.broadcastToVault = function (vaultId, message) {
@@ -81,9 +201,9 @@ function setupWebSocket(server, opts = {}) {
 
     const payload = JSON.stringify(message);
 
-    for (const ws of clients) {
-      if (ws.readyState === ws.OPEN) {
-        ws.send(payload);
+    for (const transport of clients) {
+      if (transport.isOpen()) {
+        transport.send(payload);
       }
     }
   };
@@ -95,8 +215,8 @@ function setupWebSocket(server, opts = {}) {
       return;
     }
 
-    for (const ws of Array.from(clients)) {
-      ws.close(4002, "Vault changed");
+    for (const transport of Array.from(clients)) {
+      transport.close(4002, "Vault changed");
     }
   };
 
@@ -114,7 +234,7 @@ function setupWebSocket(server, opts = {}) {
         channelHandlers.get(name)?.delete(type);
       },
 
-      // Sends a channel-scoped message only to clients that subscribed to this channel via subscribe-channel.
+      // Sends a channel-scoped message only to transports that subscribed to this channel.
       broadcastToVault(vaultId, message) {
         const clients = clientsByVault.get(vaultId);
 
@@ -124,34 +244,122 @@ function setupWebSocket(server, opts = {}) {
 
         const payload = JSON.stringify({ channel: name, ...message });
 
-        for (const ws of clients) {
-          if (ws.readyState !== ws.OPEN) {
+        for (const transport of clients) {
+          if (!transport.isOpen()) {
             continue;
           }
 
-          if (!clientHasChannel(ws, name)) {
+          if (!clientHasChannel(transport, name)) {
             continue;
           }
 
-          ws.send(payload);
+          transport.send(payload);
         }
       },
     };
   };
 
-  wss.on("connection", (ws, req) => {
-    if (hostAllowlist && !hostAllowlist.allows(req.headers.host)) {
-      refuse(ws, 4003, "Host not allowed");
-      return;
+  // Downstream-only SSE transport for networks that reject `Upgrade: websocket`.
+  // Shares attachTransport() and the broadcast paths with WebSocket.
+  wss.attachSse = function attachSse(req, res) {
+    if (!isAuthorized(req)) {
+      res.statusCode = 403;
+      res.end("Forbidden");
+      return null;
     }
 
-    if (originSet) {
-      const origin = req.headers.origin;
+    const params = new url.URL(req.url, "http://localhost").searchParams;
+    const vaultId = params.get("vault");
 
-      if (!origin || !originSet.has(origin)) {
-        refuse(ws, 4003, "Origin not allowed");
+    if (!vaultId || !getVaultPath(vaultId)) {
+      res.statusCode = 404;
+      res.end("Invalid or missing vault ID");
+      return null;
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+      Connection: "keep-alive",
+    });
+
+    if (typeof res.flushHeaders === "function") {
+      res.flushHeaders();
+    }
+
+    function sseWrite(payload) {
+      try {
+        const body =
+          typeof payload === "string" ? payload : JSON.stringify(payload);
+
+        res.write(`data: ${body}\n\n`);
+      } catch {
+        // Client vanished mid-write; the close handler does the cleanup.
+      }
+    }
+
+    const transport = {
+      isOpen() {
+        return !res.writableEnded && !res.destroyed;
+      },
+      send: sseWrite,
+      close() {
+        try {
+          res.end();
+        } catch {
+          // Already closed.
+        }
+      },
+    };
+
+    const detach = attachTransport(vaultId, transport);
+    sseTransports.add(transport);
+
+    // The stream is downstream-only, so the client cannot send subscribe-channel.
+    // Subscribe it to all known channels so channel-scoped broadcasts still reach it.
+    for (const name of channelHandlers.keys()) {
+      addClientChannel(transport, name);
+    }
+
+    // Comment frames open the stream immediately and keep intermediaries from
+    // reaping an idle connection.
+    res.write(": connected\n\n");
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(": hb\n\n");
+      } catch {
+        // Ignored; close handler stops the timer.
+      }
+    }, SSE_HEARTBEAT_INTERVAL_MS);
+    heartbeat.unref?.();
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) {
         return;
       }
+
+      cleaned = true;
+      clearInterval(heartbeat);
+      detach();
+      sseTransports.delete(transport);
+      transport.close();
+    };
+
+    req.on("close", cleanup);
+    res.on("close", cleanup);
+
+    console.log(`[sse] Client connected to vault: ${vaultId}`);
+
+    return transport;
+  };
+
+  wss.on("connection", (ws, req) => {
+    if (!isAuthorized(req, { strictOrigin: true })) {
+      refuse(ws, 4003, "Host or Origin not allowed");
+      return;
     }
 
     const params = new url.URL(req.url, "http://localhost").searchParams;
@@ -162,7 +370,6 @@ function setupWebSocket(server, opts = {}) {
       return;
     }
 
-    const vaultPath = getVaultPath(vaultId);
     console.log(`[ws] Client connected to vault: ${vaultId}`);
 
     // isAlive is reset by each pong; the heartbeat sweep terminates sockets that miss one.
@@ -171,23 +378,19 @@ function setupWebSocket(server, opts = {}) {
       ws.isAlive = true;
     });
 
-    if (!clientsByVault.has(vaultId)) {
-      clientsByVault.set(vaultId, new Set());
-    }
-
-    clientsByVault.get(vaultId).add(ws);
-
-    // Start watching this vault (no-op if already watching)
-    watcher.startWatching(vaultId, vaultPath);
-
-    // Per-client listener that forwards file events over WebSocket
-    const listener = (event) => {
-      if (ws.readyState === ws.OPEN) {
-        ws.send(JSON.stringify(event));
-      }
+    const transport = {
+      isOpen() {
+        return ws.readyState === ws.OPEN;
+      },
+      send(payload) {
+        ws.send(payload);
+      },
+      close(code, reason) {
+        ws.close(code, reason);
+      },
     };
 
-    watcher.addListener(vaultId, listener);
+    const detach = attachTransport(vaultId, transport);
 
     // Dispatch incoming messages to registered handlers.
     ws.on("message", (data) => {
@@ -200,44 +403,7 @@ function setupWebSocket(server, opts = {}) {
         return;
       }
 
-      if (msg === null || typeof msg !== "object") {
-        return;
-      }
-
-      // Built-in channel-subscription tracking. Plugins don't register handlers for these types.
-      if (msg.type === "subscribe-channel" && typeof msg.channel === "string") {
-        addClientChannel(ws, msg.channel);
-        return;
-      }
-
-      if (
-        msg.type === "unsubscribe-channel" &&
-        typeof msg.channel === "string"
-      ) {
-        removeClientChannel(ws, msg.channel);
-        return;
-      }
-
-      try {
-        if (msg.channel) {
-          const handler = channelHandlers.get(msg.channel)?.get(msg.type);
-
-          if (handler) {
-            handler(msg, ws);
-          }
-        } else {
-          const handler = wss.messageHandlers.get(msg.type);
-
-          if (handler) {
-            handler(msg, ws);
-          }
-        }
-      } catch (e) {
-        console.warn(
-          `[ws] handler for ${msg.channel ? msg.channel + ":" : ""}${msg.type} threw:`,
-          e.message,
-        );
-      }
+      dispatchIncoming(msg, transport);
     });
 
     ws.on("error", (e) => {
@@ -246,19 +412,7 @@ function setupWebSocket(server, opts = {}) {
 
     ws.on("close", () => {
       console.log(`[ws] Client disconnected from vault: ${vaultId}`);
-      watcher.removeListener(vaultId, listener);
-
-      const set = clientsByVault.get(vaultId);
-
-      if (set) {
-        set.delete(ws);
-
-        if (set.size === 0) {
-          clientsByVault.delete(vaultId);
-        }
-      }
-
-      channelSubsByClient.delete(ws);
+      detach();
     });
   });
 
@@ -269,7 +423,12 @@ function setupWebSocket(server, opts = {}) {
   );
   heartbeat.unref?.();
 
-  wss.on("close", () => clearInterval(heartbeat));
+  wss.on("close", () => {
+    clearInterval(heartbeat);
+    for (const transport of sseTransports) {
+      transport.close();
+    }
+  });
 
   return wss;
 }

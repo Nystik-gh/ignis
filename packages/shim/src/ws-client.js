@@ -1,20 +1,29 @@
-// Vault-scoped WebSocket client.Single connection per shim instance.
+// Vault-scoped event client. Single connection per shim instance.
 // Multiple consumers attach via subscribe/channel.
+// WebSocket is the primary transport; SSE is a downstream-only fallback for
+// networks where the WebSocket upgrade is refused. Both sit behind one
+// transport interface: { isUpstream(), send(message), close() }.
+
+import { createSseTransport } from "./sse-transport.js";
 
 const RECONNECT_DELAY_MS = 2000;
 
 export function createWsClient() {
   let ws = null;
+  let transport = null;
+  let sseTransport = null;
   let vaultId = null;
   let reconnectTimer = null;
   let manuallyClosed = false;
+  let socketEverOpened = false;
+  let usingSse = false;
   let state = "closed"; // "closed" | "connecting" | "open"
 
   const globalSubs = new Map(); // type -> Set<handler>
   const channelSubs = new Map(); // channelName -> Map<type, Set<handler>>
   const channelSubCount = new Map(); // channelName -> integer
   const stateSubs = new Set(); // handler(state)
-  const openSubs = new Set(); // handler() fired on each socket open
+  const openSubs = new Set(); // handler() fired on each transport open
 
   function setState(next) {
     if (state === next) {
@@ -33,8 +42,8 @@ export function createWsClient() {
   }
 
   function postRaw(message) {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(message));
+    if (transport?.isUpstream()) {
+      transport.send(JSON.stringify(message));
     }
   }
 
@@ -80,6 +89,58 @@ export function createWsClient() {
     }
   }
 
+  function activateTransport(active) {
+    transport = active;
+    setState("open");
+
+    // Re-establish channel subscriptions on the new connection (WS only;
+    // the SSE stream is downstream-only).
+    if (transport.isUpstream()) {
+      for (const name of channelSubCount.keys()) {
+        sendSubscribeChannel(name);
+      }
+    }
+
+    // Fires on every transport open, including the SSE fallback, so the
+    // vault resync that watches onOpen runs for either transport.
+    for (const fn of openSubs) {
+      try {
+        fn();
+      } catch (e) {
+        console.error("[ws] open subscriber threw:", e);
+      }
+    }
+  }
+
+  function openSse() {
+    usingSse = true;
+    setState("connecting");
+
+    let sharedDownstream;
+    sseTransport = createSseTransport({
+      vaultId,
+      onOpen: () => activateTransport(sharedDownstream),
+      onMessage: dispatch,
+      onClose: () => {
+        if (usingSse && !manuallyClosed) {
+          setState("closed");
+        }
+      },
+    });
+
+    sharedDownstream = {
+      isUpstream() {
+        return false;
+      },
+      send() {},
+      close() {
+        sseTransport?.close();
+      },
+    };
+
+    sseTransport.start();
+  }
+
   function openSocket() {
     if (ws) {
       return;
@@ -100,22 +161,22 @@ export function createWsClient() {
       return;
     }
 
+    const wsTransport = {
+      isUpstream() {
+        return true;
+      },
+      send(payload) {
+        ws?.send(payload);
+      },
+      close() {
+        ws?.close();
+      },
+    };
+
     ws.onopen = () => {
       console.log("[ws] connected");
-      setState("open");
-
-      // Re-establish channel subscriptions on the new connection.
-      for (const name of channelSubCount.keys()) {
-        sendSubscribeChannel(name);
-      }
-
-      for (const fn of openSubs) {
-        try {
-          fn();
-        } catch (e) {
-          console.error("[ws] open subscriber threw:", e);
-        }
-      }
+      socketEverOpened = true;
+      activateTransport(wsTransport);
     };
 
     ws.onmessage = (event) => {
@@ -133,10 +194,22 @@ export function createWsClient() {
 
     ws.onclose = () => {
       ws = null;
+
+      if (transport === wsTransport) {
+        transport = null;
+      }
+
       setState("closed");
 
       if (!manuallyClosed) {
-        scheduleReconnect();
+        // A socket that never opened means the upgrade was refused, not a
+        // transient drop. Switch to the downstream SSE fallback instead of
+        // continuing the WebSocket retry loop.
+        if (!socketEverOpened && !usingSse) {
+          openSse();
+        } else {
+          scheduleReconnect();
+        }
       }
     };
 
@@ -165,6 +238,8 @@ export function createWsClient() {
 
     vaultId = id;
     manuallyClosed = false;
+    socketEverOpened = false;
+    usingSse = false;
     openSocket();
   }
 
@@ -176,11 +251,18 @@ export function createWsClient() {
       reconnectTimer = null;
     }
 
+    if (sseTransport) {
+      sseTransport.close();
+      sseTransport = null;
+    }
+
     if (ws) {
       ws.close();
       ws = null;
     }
 
+    transport = null;
+    usingSse = false;
     setState("closed");
   }
 

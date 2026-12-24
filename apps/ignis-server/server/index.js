@@ -109,6 +109,11 @@ app.use("/api/plugins", pluginRoutes);
 app.use("/api/bootstrap", bootstrapRoutes);
 app.use("/api/exec", execRoutes);
 
+// Downstream-only SSE fallback for networks that block the WebSocket upgrade.
+app.get("/api/events", (req, res) => {
+  wss.attachSse(req, res);
+});
+
 app.use("/vault-files", vaultFilesRoutes);
 
 app.get(["/", "/index.html"], (req, res) => {

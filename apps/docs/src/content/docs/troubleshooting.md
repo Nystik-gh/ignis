@@ -3,10 +3,16 @@ title: Troubleshooting
 description: Common problems running a self-hosted Ignis server.
 ---
 
-If you run into a problem, check the browser's developer console (F12) and the container logs for the error. View the container logs with:
+If you run into a problem, check the browser's developer console (F12) and the container logs for the error. When running with docker, view the container logs with:
 
 ```bash
 docker compose logs -f
+```
+
+When running on NixOS, check systemd logs:
+
+```bash
+journalctl -xeu ignis-server
 ```
 
 If you can't find your problem below, search the [issue tracker](https://github.com/Nystik-gh/ignis/issues) to see if someone else has reported the same problem. If not, open a new issue.

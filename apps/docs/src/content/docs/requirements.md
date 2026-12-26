@@ -5,7 +5,7 @@ description: What you need before running Ignis.
 
 ## Host
 
-A machine with Docker installed, either Docker Engine on a server or Docker Desktop on a workstation. If you are unfamiliar with Docker, you can read about it here: [Docker Documentation](https://docs.docker.com/get-started/)
+A machine running NixOS or with Docker installed, either Docker Engine on a server or Docker Desktop on a workstation. If you are unfamiliar with Docker, you can read about it here: [Docker Documentation](https://docs.docker.com/get-started/)
 
 ## Browser
 

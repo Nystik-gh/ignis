@@ -112,3 +112,14 @@ describe("ws-client channels", () => {
     });
   });
 });
+
+describe("ws-client base path", () => {
+  it("prefixes the WebSocket URL with the configured base path", () => {
+    window.__ignisBasePath = "/ignis";
+    const client = createWsClient();
+
+    client.connect("v1");
+
+    expect(sockets[0].url).toBe("ws://localhost/ignis/ws?vault=v1");
+  });
+});

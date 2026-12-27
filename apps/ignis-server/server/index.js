@@ -176,7 +176,15 @@ function warnChildProcessEnabled() {
   );
 }
 
-const server = app.listen(config.port, async () => {
+// When BASE_PATH is set, mount the app at both paths so reverse proxies may
+// either preserve the base path or strip it before forwarding.
+const host = config.basePath ? express() : app;
+if (config.basePath) {
+  host.use(config.basePath, app);
+  host.use(app);
+}
+
+const server = host.listen(config.port, async () => {
   console.log(`[ignis] Server running on http://localhost:${config.port}`);
   console.log(`[ignis] Vault root: ${config.vaultRoot}`);
   console.log(`[ignis] Vaults: ${Object.keys(config.vaults).join(", ")}`);
@@ -217,6 +225,7 @@ const wss = setupWebSocket(server, {
   getVaultPath: config.getVaultPath,
   originAllowlist: settings.get("wsOrigins"),
   hostAllowlist,
+  basePath: config.basePath,
 });
 vaultLifecycle.setWss(wss);
 

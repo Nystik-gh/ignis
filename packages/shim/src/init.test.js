@@ -53,6 +53,7 @@ describe("resolveVaultId", () => {
     infoStatus = 200;
     globalThis.location.search = "";
     delete globalThis.__currentVaultId;
+    delete globalThis.__ignisBasePath;
   });
 
   it("takes the vault from the URL without asking the server", () => {
@@ -75,6 +76,14 @@ describe("resolveVaultId", () => {
     resolveVaultId();
 
     expect(requests).toEqual(["/api/vault/info"]);
+    expect(globalThis.__currentVaultId).toBe("Abra");
+  });
+
+  it("prefixes API requests with the base path", () => {
+    globalThis.__ignisBasePath = "/ignis";
+    resolveVaultId();
+
+    expect(requests).toEqual(["/ignis/api/vault/info"]);
     expect(globalThis.__currentVaultId).toBe("Abra");
   });
 

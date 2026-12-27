@@ -1,4 +1,5 @@
 import { Notice } from "obsidian";
+import { withBasePath } from "@ignis/services";
 import * as pluginList from "./plugin-list.js";
 import { reconcilePluginTabs } from "./plugin-tabs.js";
 import { messageDefinition } from "./settings-ui.js";
@@ -11,7 +12,7 @@ async function togglePlugin(pluginId, enable) {
   const action = enable ? "enable" : "disable";
   const vaultId = getVaultId();
 
-  const res = await fetch(`/api/plugins/${pluginId}/${action}`, {
+  const res = await fetch(withBasePath(`/api/plugins/${pluginId}/${action}`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ vault: vaultId }),

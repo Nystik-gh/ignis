@@ -1,6 +1,8 @@
 // Vault-scoped WebSocket client.Single connection per shim instance.
 // Multiple consumers attach via subscribe/channel.
 
+import { withBasePath } from "@ignis/services";
+
 const RECONNECT_DELAY_MS = 2000;
 
 export function createWsClient() {
@@ -88,7 +90,7 @@ export function createWsClient() {
     setState("connecting");
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const url = `${protocol}//${window.location.host}/ws?vault=${encodeURIComponent(vaultId)}`;
+    const url = `${protocol}//${window.location.host}${withBasePath("/ws")}?vault=${encodeURIComponent(vaultId)}`;
 
     try {
       ws = new WebSocket(url);

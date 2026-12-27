@@ -96,6 +96,23 @@ describe("the plugin-script-root channel", () => {
   });
 });
 
+describe("the file-url channel", () => {
+  it("prefixes vault file URLs with the base path", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    window.__currentVaultId = "v";
+    window.__ignisBasePath = "/ignis";
+
+    expect(ipcRenderer.sendSync("file-url")).toBe("/ignis/vault-files/v/");
+  });
+
+  it("keeps vault file URLs at the root without a base path", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    window.__currentVaultId = "v";
+
+    expect(ipcRenderer.sendSync("file-url")).toBe("/vault-files/v/");
+  });
+});
+
 describe("the adblock channels", () => {
   it("answer Obsidian's defaults and keep values sent to them", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});

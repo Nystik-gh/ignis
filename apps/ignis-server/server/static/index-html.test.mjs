@@ -19,6 +19,7 @@ function makeTempDir(prefix) {
 }
 
 beforeAll(() => {
+  delete process.env.BASE_PATH;
   process.env.VAULT_ROOT = makeTempDir("index-html-vaults-");
   process.env.DATA_ROOT = makeTempDir("index-html-data-");
   process.env.OBSIDIAN_TERMS_STRING = "terms";
@@ -31,13 +32,27 @@ afterAll(() => {
   }
 });
 
-function servedScripts(obsidianIndexHtml) {
+function buildHtml(obsidianIndexHtml, basePath = "") {
+  const originalBasePath = config.basePath;
+  const originalObsidianAssetsPath = config.obsidianAssetsPath;
   const dir = makeTempDir("index-html-assets-");
   fs.writeFileSync(path.join(dir, "index.html"), obsidianIndexHtml);
-  config.obsidianAssetsPath = dir;
-  delete require.cache[INDEX_HTML_ID];
 
-  const html = require("./index-html.js").buildIndexHtml();
+  try {
+    config.basePath = basePath;
+    config.obsidianAssetsPath = dir;
+    delete require.cache[INDEX_HTML_ID];
+
+    return require("./index-html.js").buildIndexHtml();
+  } finally {
+    config.basePath = originalBasePath;
+    config.obsidianAssetsPath = originalObsidianAssetsPath;
+    delete require.cache[INDEX_HTML_ID];
+  }
+}
+
+function servedScripts(obsidianIndexHtml) {
+  const html = buildHtml(obsidianIndexHtml);
   const match = /var scripts = (\[.*?\]);/.exec(html);
 
   return JSON.parse(match[1]);
@@ -61,5 +76,46 @@ describe("the Obsidian scripts in the served page", () => {
     );
 
     expect(scripts).toEqual(["enhance.js", "i18n.js", "app.js"]);
+  });
+});
+
+describe("the base path", () => {
+  it("prefixes generated asset URLs and exposes the base path to the client", () => {
+    const html = buildHtml(
+      '<script defer src="enhance.js"></script>',
+      "/ignis",
+    );
+
+    expect(html).toContain('window.__ignisBasePath = "/ignis";');
+    expect(html).toContain('href="/ignis/favicon.png"');
+    expect(html).toContain('src="/ignis/favicon.png"');
+    expect(html).toContain('href="/ignis/manifest.webmanifest"');
+    expect(html).toContain('href="/ignis/assets/apple-touch-icon.png"');
+    expect(html).toContain('href="/ignis/assets/overrides.css"');
+    expect(html).toContain('href="/ignis/app.css"');
+    expect(html).toContain('src="/ignis/ignis-ui.js?v=');
+    expect(html).toContain('src="/ignis/shim-loader.js?v=');
+    expect(html).toContain(
+      'var scripts = ["/ignis/enhance.js","/ignis/app.js"];',
+    );
+    expect(html).not.toContain("__IGNIS_BASE_PATH_JSON__");
+    expect(html).not.toContain("__BASE_PATH__");
+  });
+
+  it("keeps root assets at the root and clears the base path", () => {
+    const html = buildHtml('<script defer src="enhance.js"></script>');
+
+    expect(html).toContain('window.__ignisBasePath = "";');
+    expect(html).toContain('href="/favicon.png"');
+    expect(html).toContain('src="/favicon.png"');
+    expect(html).toContain('href="/manifest.webmanifest"');
+    expect(html).toContain('href="/assets/apple-touch-icon.png"');
+    expect(html).toContain('href="/assets/overrides.css"');
+    expect(html).toContain('href="app.css"');
+    expect(html).toContain('src="ignis-ui.js?v=');
+    expect(html).toContain('src="shim-loader.js?v=');
+    expect(html).toContain('var scripts = ["enhance.js","app.js"];');
+    expect(html).not.toContain("__IGNIS_BASE_PATH_JSON__");
+    expect(html).not.toContain("__BASE_PATH__");
   });
 });

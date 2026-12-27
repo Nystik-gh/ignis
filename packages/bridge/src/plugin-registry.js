@@ -1,11 +1,13 @@
 // Maintains a set of known ignis plugin IDs for filtering.
 // Populated on bridge plugin load and updated when plugins are enabled/disabled.
 
+import { withBasePath } from "@ignis/services";
+
 const knownIds = new Set(["ignis-bridge"]);
 
 async function refresh() {
   try {
-    const res = await fetch("/api/plugins");
+    const res = await fetch(withBasePath("/api/plugins"));
     const plugins = await res.json();
 
     // Keep ignis-bridge, add all bundled plugin IDs.

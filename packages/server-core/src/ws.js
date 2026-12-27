@@ -30,7 +30,7 @@ function refuse(ws, code, reason) {
 }
 
 function setupWebSocket(server, opts = {}) {
-  const { getVaultPath, originAllowlist, hostAllowlist } = opts;
+  const { getVaultPath, originAllowlist, hostAllowlist, basePath = "" } = opts;
 
   if (typeof getVaultPath !== "function") {
     throw new Error("setupWebSocket: opts.getVaultPath is required");
@@ -38,7 +38,9 @@ function setupWebSocket(server, opts = {}) {
 
   const originSet = toOriginSet(originAllowlist);
 
-  const wss = new WebSocketServer({ server, path: "/ws" });
+  const wsPaths = basePath ? ["/ws", `${basePath}/ws`] : ["/ws"];
+  const wss = new WebSocketServer({ server });
+  wss.shouldHandle = (req) => wsPaths.includes(req.url.split("?")[0]);
 
   // Global message handlers: type -> handler(msg, ws).
   wss.messageHandlers = new Map();

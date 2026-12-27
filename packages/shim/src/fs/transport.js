@@ -1,4 +1,10 @@
+import { withBasePath } from "@ignis/services";
+
 const API_BASE = "/api/fs";
+
+function apiUrl(endpoint) {
+  return new URL(withBasePath(API_BASE + endpoint), window.location.origin);
+}
 
 function normPath(p) {
   return (p || "").replace(/^\/+/, "");
@@ -77,7 +83,7 @@ function requireType(contentType, expected) {
 }
 
 async function request(method, endpoint, params = {}, { accept, headers }) {
-  const url = new URL(API_BASE + endpoint, window.location.origin);
+  const url = apiUrl(endpoint);
 
   const controller = new AbortController();
   const options = { method, signal: controller.signal };
@@ -160,7 +166,7 @@ function requestSync(
   params = {},
   { accept, binaryResponse },
 ) {
-  const url = new URL(API_BASE + endpoint, window.location.origin);
+  const url = apiUrl(endpoint);
 
   if (method === "GET" || method === "DELETE") {
     if (vaultId()) {

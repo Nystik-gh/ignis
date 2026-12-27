@@ -1,4 +1,6 @@
-const API_BASE = "/api/vault";
+import { withBasePath } from "./base-path.js";
+
+const apiUrl = (path) => withBasePath("/api/vault" + path);
 
 async function fetchJson(url, options) {
   const res = await fetch(url, options);
@@ -17,7 +19,7 @@ export const vaultService = {
   },
 
   async listVaults() {
-    const list = await fetchJson(API_BASE + "/list");
+    const list = await fetchJson(apiUrl("/list"));
 
     window.__vaultList = list;
 
@@ -27,7 +29,7 @@ export const vaultService = {
   listVaultsSync() {
     const xhr = new XMLHttpRequest();
 
-    xhr.open("GET", API_BASE + "/list", false);
+    xhr.open("GET", apiUrl("/list"), false);
     xhr.send();
 
     if (xhr.status === 200) {
@@ -42,7 +44,7 @@ export const vaultService = {
   },
 
   async createVault(name) {
-    await fetchJson(API_BASE + "/create", {
+    await fetchJson(apiUrl("/create"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
@@ -56,7 +58,7 @@ export const vaultService = {
   createVaultSync(name) {
     const xhr = new XMLHttpRequest();
 
-    xhr.open("POST", API_BASE + "/create", false);
+    xhr.open("POST", apiUrl("/create"), false);
     xhr.setRequestHeader("Content-Type", "application/json");
     xhr.send(JSON.stringify({ name }));
 
@@ -68,7 +70,7 @@ export const vaultService = {
   },
 
   async refreshVault(id) {
-    return fetchJson(API_BASE + "/refresh", {
+    return fetchJson(apiUrl("/refresh"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ vault: id }),
@@ -76,7 +78,7 @@ export const vaultService = {
   },
 
   async renameVault(id, newName) {
-    await fetchJson(API_BASE + "/rename", {
+    await fetchJson(apiUrl("/rename"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ vault: id, name: newName }),
@@ -94,7 +96,7 @@ export const vaultService = {
       history.replaceState(
         history.state,
         "",
-        "/?vault=" + encodeURIComponent(newName),
+        withBasePath("/?vault=" + encodeURIComponent(newName)),
       );
     }
 
@@ -102,7 +104,7 @@ export const vaultService = {
   },
 
   async deleteVault(id) {
-    await fetchJson(API_BASE + "/remove?vault=" + encodeURIComponent(id), {
+    await fetchJson(apiUrl("/remove?vault=" + encodeURIComponent(id)), {
       method: "DELETE",
     });
 
@@ -118,7 +120,7 @@ export const vaultService = {
 
     xhr.open(
       "DELETE",
-      API_BASE + "/remove?vault=" + encodeURIComponent(id),
+      apiUrl("/remove?vault=" + encodeURIComponent(id)),
       false,
     );
 
@@ -132,7 +134,7 @@ export const vaultService = {
 
     const target = window.parent !== window ? window.parent : window;
 
-    target.location.href = "/?vault=" + encodeURIComponent(id);
+    target.location.href = withBasePath("/?vault=" + encodeURIComponent(id));
   },
 
   setVaultTrust(vaultId, trusted = true) {

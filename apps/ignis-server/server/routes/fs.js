@@ -1,4 +1,4 @@
-const express = require("express");
+const { createRouter } = require("../async-router");
 const fs = require("fs");
 const path = require("path");
 const archiver = require("archiver");
@@ -24,7 +24,7 @@ const {
 } = writeCoalescer;
 const bootstrapCache = require("../cache");
 
-const router = express.Router();
+const router = createRouter();
 
 // Resolve the vault root for a request. Reads vault ID from query or body.
 function getVaultRoot(req, res) {
@@ -139,6 +139,11 @@ function guardPath(req, res, source = "query") {
     return null;
   }
 
+  if (typeof p !== "string") {
+    res.status(400).json({ error: "Invalid path parameter", code: "EINVAL" });
+    return null;
+  }
+
   // Empty string = vault root, which is valid
   const resolved = resolveVaultPath(vaultRoot, p);
 
@@ -247,6 +252,17 @@ router.post("/writeFile", async (req, res) => {
     return;
   }
 
+  const hasEncoding = req.body.encoding != null;
+
+  if (
+    typeof req.body.content !== "string" ||
+    (hasEncoding && typeof req.body.encoding !== "string")
+  ) {
+    return res
+      .status(400)
+      .json({ error: "Invalid content parameter", code: "EINVAL" });
+  }
+
   try {
     // Ensure parent directory exists
     const dir = path.dirname(resolved);
@@ -263,7 +279,7 @@ router.post("/writeFile", async (req, res) => {
     const rel = toRelative(req._vaultRoot, resolved);
     const buffered = getPending(resolved) !== null;
 
-    res.json({ ok: true, mtime: result.mtime, size: result.size });
+    res.json({ ok: true, mtime: result.mtime, size: result.size, buffered });
 
     applyToTree(
       req,
@@ -282,6 +298,12 @@ router.post("/appendFile", async (req, res) => {
 
   if (!resolved) {
     return;
+  }
+
+  if (typeof req.body.content !== "string") {
+    return res
+      .status(400)
+      .json({ error: "Invalid content parameter", code: "EINVAL" });
   }
 
   try {
@@ -339,6 +361,15 @@ router.post("/rename", async (req, res) => {
       .json({ error: "Missing oldPath or newPath", code: "EINVAL" });
   }
 
+  if (
+    typeof req.body.oldPath !== "string" ||
+    typeof req.body.newPath !== "string"
+  ) {
+    return res
+      .status(400)
+      .json({ error: "Invalid oldPath or newPath", code: "EINVAL" });
+  }
+
   const oldResolved = resolveVaultPath(vaultRoot, req.body.oldPath);
   const newResolved = resolveVaultPath(vaultRoot, req.body.newPath);
 
@@ -380,6 +411,12 @@ router.post("/copyFile", async (req, res) => {
     return res
       .status(400)
       .json({ error: "Missing src or dest", code: "EINVAL" });
+  }
+
+  if (typeof req.body.src !== "string" || typeof req.body.dest !== "string") {
+    return res
+      .status(400)
+      .json({ error: "Invalid src or dest", code: "EINVAL" });
   }
 
   const srcResolved = resolveVaultPath(vaultRoot, req.body.src);
@@ -556,6 +593,12 @@ router.post("/batch-read", async (req, res) => {
     return res
       .status(400)
       .json({ error: "too many paths in batch-read", code: "EINVAL" });
+  }
+
+  if (paths.some((relPath) => typeof relPath !== "string")) {
+    return res
+      .status(400)
+      .json({ error: "Invalid path in batch-read", code: "EINVAL" });
   }
 
   if (paths.length === 0) {

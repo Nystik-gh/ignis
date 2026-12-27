@@ -87,6 +87,12 @@ describe("resolveVaultPath", () => {
     expect(resolveVaultPath(root, undefined)).toBe(null);
   });
 
+  it("returns null for input that is not a string", () => {
+    expect(resolveVaultPath(root, ["a.md"])).toBe(null);
+    expect(resolveVaultPath(root, 5)).toBe(null);
+    expect(resolveVaultPath(root, { path: "a.md" })).toBe(null);
+  });
+
   it("strips leading slashes", () => {
     const result = resolveVaultPath(root, "///notes/daily.md");
     expect(result).toBe(path.resolve(root, "notes/daily.md"));
@@ -148,7 +154,11 @@ describe("resolveVaultPath symlink guard", () => {
         "file",
       );
       fs.symlinkSync(outside, path.join(vault, "escapedir"), "dir");
-      fs.symlinkSync(path.join(vault, "notes"), path.join(vault, "notelink"), "dir");
+      fs.symlinkSync(
+        path.join(vault, "notes"),
+        path.join(vault, "notelink"),
+        "dir",
+      );
       fs.symlinkSync(
         path.join(outside, "newfile.txt"),
         path.join(vault, "dangleout"),

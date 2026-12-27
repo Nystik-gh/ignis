@@ -17,7 +17,7 @@ import {
   listPending,
   _reset as resetDurability,
 } from "./write-durability.js";
-import { isRecentSentOp } from "./echo-guard.js";
+import { isEchoOfSentOp, isRecentSentOp } from "./echo-guard.js";
 import { createFsSync } from "./sync.js";
 import { createFsPromises } from "./promises.js";
 import { createFsCallbacks } from "./callback.js";
@@ -277,6 +277,21 @@ describe("utimes reply", () => {
     await d.commit("echo.md", 1, 2);
 
     expect(isRecentSentOp("echo.md")).toBe(true);
+  });
+
+  it("tells a watcher event with the reply's stat from one with another stat", async () => {
+    const d = makeDeps(["stat.md"]);
+
+    d.transport.utimes.mockResolvedValueOnce({
+      type: "file",
+      size: 9,
+      mtime: 1999.999,
+      ctime: 1000,
+    });
+    await d.commit("stat.md", 1, 2);
+
+    expect(isEchoOfSentOp("stat.md", { mtime: 1999.999, size: 9 })).toBe(true);
+    expect(isEchoOfSentOp("stat.md", { mtime: 2500, size: 9 })).toBe(false);
   });
 });
 

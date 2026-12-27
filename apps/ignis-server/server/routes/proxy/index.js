@@ -1,4 +1,4 @@
-const express = require("express");
+const { createRouter } = require("../../async-router");
 const { pipeline } = require("stream/promises");
 const settings = require("../../settings");
 const { sanitizeError } = require("@ignis/server-core");
@@ -10,7 +10,7 @@ const { assertPublicUrl } = require("./ssrf-guard");
 const { relayOnce, openRelayStream } = require("./relay");
 const { PROXY_BODY_TOO_LARGE } = require("../../body-limits");
 
-const router = express.Router();
+const router = createRouter();
 
 const streamLimits = {
   maxOpenStreams: 64,

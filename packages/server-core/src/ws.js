@@ -23,8 +23,14 @@ function heartbeatSweep(clients) {
   }
 }
 
+function refuse(ws, code, reason) {
+  // A refused socket can still receive frames, so needs an error handler.
+  ws.on("error", () => {});
+  ws.close(code, reason);
+}
+
 function setupWebSocket(server, opts = {}) {
-  const { getVaultPath, originAllowlist, basePath = "" } = opts;
+  const { getVaultPath, originAllowlist, hostAllowlist, basePath = "" } = opts;
 
   if (typeof getVaultPath !== "function") {
     throw new Error("setupWebSocket: opts.getVaultPath is required");
@@ -136,11 +142,16 @@ function setupWebSocket(server, opts = {}) {
   };
 
   wss.on("connection", (ws, req) => {
+    if (hostAllowlist && !hostAllowlist.allows(req.headers.host)) {
+      refuse(ws, 4003, "Host not allowed");
+      return;
+    }
+
     if (originSet) {
       const origin = req.headers.origin;
 
       if (!origin || !originSet.has(origin)) {
-        ws.close(4003, "Origin not allowed");
+        refuse(ws, 4003, "Origin not allowed");
         return;
       }
     }
@@ -149,7 +160,7 @@ function setupWebSocket(server, opts = {}) {
     const vaultId = params.get("vault");
 
     if (!vaultId || !getVaultPath(vaultId)) {
-      ws.close(4001, "Invalid or missing vault ID");
+      refuse(ws, 4001, "Invalid or missing vault ID");
       return;
     }
 
@@ -188,6 +199,10 @@ function setupWebSocket(server, opts = {}) {
         msg = JSON.parse(data);
       } catch (e) {
         console.warn("[ws] failed to parse incoming message:", e.message);
+        return;
+      }
+
+      if (msg === null || typeof msg !== "object") {
         return;
       }
 

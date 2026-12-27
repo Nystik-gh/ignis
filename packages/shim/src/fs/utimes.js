@@ -1,5 +1,5 @@
 import { resolvePathInfo } from "./transforms.js";
-import { markSentOp } from "./echo-guard.js";
+import { confirmSentOp, markSentOp } from "./echo-guard.js";
 import { enqueueMutation } from "./write-coalescer.js";
 import { attachFollowUp } from "./write-durability.js";
 
@@ -71,11 +71,14 @@ export function createUtimes(metadataCache, transport) {
     }
 
     const send = () => {
-      markSentOp(resolved);
+      markSentOp(resolved, { replyHasStat: true });
 
       return transport
         .utimes(resolved, atimeMs, mtimeMs)
-        .then((reply) => adoptReply(resolved, reply))
+        .then((reply) => {
+          confirmSentOp(resolved, reply);
+          adoptReply(resolved, reply);
+        })
         .catch((e) => {
           console.error("[shim:fs] utimes failed:", resolved, e);
         });

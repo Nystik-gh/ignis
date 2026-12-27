@@ -1,4 +1,4 @@
-const express = require("express");
+const { createRouter } = require("../async-router");
 const fs = require("fs");
 const config = require("../config");
 const path = require("path");
@@ -8,7 +8,7 @@ const treeReconcile = require("../cache/reconcile");
 const { withWatcherStopped } = require("../vault/lifecycle");
 const { sanitizeError } = require("@ignis/server-core");
 
-const router = express.Router();
+const router = createRouter();
 
 // Vault names become directories under VAULT_ROOT; reject traversal, hidden, and reserved-device names.
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;

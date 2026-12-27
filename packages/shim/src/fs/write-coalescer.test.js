@@ -9,7 +9,7 @@ import {
   hasPending,
   _reset,
 } from "./write-coalescer.js";
-import { isRecentSentOp } from "./echo-guard.js";
+import { isEchoOfSentOp, isRecentSentOp } from "./echo-guard.js";
 import {
   hasWriteInProgress,
   initWriteDurability,
@@ -79,6 +79,13 @@ describe("client write coalescer", () => {
     await vi.advanceTimersByTimeAsync(150);
 
     expect(isRecentSentOp("c.json")).toBe(true);
+  });
+
+  it("tells a watcher event with the reply's stat from one with another stat", async () => {
+    await enqueueWrite("stat.json", "abc", "utf-8");
+
+    expect(isEchoOfSentOp("stat.json", { mtime: 123, size: 3 })).toBe(true);
+    expect(isEchoOfSentOp("stat.json", { mtime: 456, size: 3 })).toBe(false);
   });
 
   it("invokes onResult with the server result after the flush", async () => {

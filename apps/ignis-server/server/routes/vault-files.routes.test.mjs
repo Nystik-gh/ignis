@@ -25,6 +25,30 @@ fs.mkdirSync(path.join(VAULT, "notes"), { recursive: true });
 fs.writeFileSync(path.join(VAULT, "notes", "a.md"), "inside");
 fs.writeFileSync(path.join(OUTSIDE, "secret.txt"), "outside");
 
+const SANDBOX =
+  "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads";
+const POLICY_BY_FILE = {
+  "page.html": SANDBOX,
+  "UPPER.HTM": SANDBOX,
+  "page.xhtml": SANDBOX,
+  "drawing.svg": SANDBOX,
+  "data.xml": SANDBOX,
+  "style.xsl": SANDBOX,
+  "feed.rss": SANDBOX,
+  "paper.pdf": null,
+  "photo.png": null,
+  "sheet.docx": null,
+  "note.md": null,
+  "script.js": null,
+  "data.unknown": null,
+  noext: null,
+};
+fs.mkdirSync(path.join(VAULT, "types"));
+
+for (const name of Object.keys(POLICY_BY_FILE)) {
+  fs.writeFileSync(path.join(VAULT, "types", name), "typed");
+}
+
 // Symlink creation needs privilege or Developer Mode on Windows.
 let canSymlink = false;
 
@@ -76,6 +100,19 @@ afterAll(async () => {
   }
 });
 
+async function fetchPolicies() {
+  const policies = {};
+
+  for (const name of Object.keys(POLICY_BY_FILE)) {
+    const res = await fetch(`${base}/${VAULT_ID}/types/${name}`);
+
+    expect(await res.text()).toBe("typed");
+    policies[name] = res.headers.get("content-security-policy");
+  }
+
+  return policies;
+}
+
 describe("/vault-files", () => {
   it("serves a file inside the vault", async () => {
     const res = await fetch(`${base}/${VAULT_ID}/notes/a.md`);
@@ -103,6 +140,25 @@ describe("/vault-files", () => {
 
     expect(await res.text()).toBe("not on disk yet");
     expect(fs.readFileSync(file, "utf-8")).toBe("on disk");
+
+    await writeCoalescer.flushAll();
+    writeCoalescer.configure({ writeCoalesceMs: 0 });
+  });
+
+  it("sandboxes only the types that can hold script", async () => {
+    expect(await fetchPolicies()).toEqual(POLICY_BY_FILE);
+  });
+
+  it("sandboxes the same types when the write has not reached the disk yet", async () => {
+    writeCoalescer.configure({ writeCoalesceMs: 60000 });
+
+    for (const name of Object.keys(POLICY_BY_FILE)) {
+      const file = path.join(VAULT, "types", name);
+      await writeCoalescer.writeCoalesced(file, "on disk", "utf-8");
+      await writeCoalescer.writeCoalesced(file, "typed", "utf-8");
+    }
+
+    expect(await fetchPolicies()).toEqual(POLICY_BY_FILE);
 
     await writeCoalescer.flushAll();
     writeCoalescer.configure({ writeCoalesceMs: 0 });

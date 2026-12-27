@@ -2,12 +2,12 @@
 //
 // Serves vault info, vault list, metadata tree, and plugin list as a single pre-compressed response.
 
-const express = require("express");
+const { createRouter } = require("../async-router");
 const config = require("../config");
 const { sanitizeError } = require("@ignis/server-core");
 const { getOrBuild, getOrCompress } = require("../cache");
 
-const router = express.Router();
+const router = createRouter();
 
 router.get("/", async (req, res) => {
   const vaultId = req.query.vault || config.defaultVaultId;

@@ -143,6 +143,10 @@ describe("settings validate", () => {
     expect(validate({ wsOrigins: ["https://evil.example.com"] })).toEqual({});
   });
 
+  it("ignores allowedHosts, which is env-only", () => {
+    expect(validate({ allowedHosts: ["evil.example.com"] })).toEqual({});
+  });
+
   it("ignores unknown keys", () => {
     expect(validate({ bogusKey: 1 })).toEqual({});
   });

@@ -3,6 +3,18 @@ const path = require("path");
 const config = require("../config");
 const { writeCoalescer, resolveVaultPath } = require("@ignis/server-core");
 
+const SCRIPTABLE_TYPE = /^text\/html$|[/+]xml$/;
+
+// Omit allow-same-origin, so scripts can't access Ignis.
+const SCRIPTABLE_CSP =
+  "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads";
+
+function sandboxIfScriptable(res, filePath) {
+  if (SCRIPTABLE_TYPE.test(express.static.mime.lookup(filePath))) {
+    res.setHeader("Content-Security-Policy", SCRIPTABLE_CSP);
+  }
+}
+
 function vaultPathFor(segment) {
   try {
     return config.getVaultPath(decodeURIComponent(segment));
@@ -58,13 +70,18 @@ function serveVaultFile(req, res, next) {
       res.type(ext);
     }
 
+    sandboxIfScriptable(res, resolved);
+
     return res.send(body);
   }
 
   // Rewrite req.url to strip the vault ID prefix, then serve statically
   req.url = "/" + segments.join("/");
   // don't serve index.html for directories
-  express.static(vaultPath, { index: false })(req, res, next);
+  express.static(vaultPath, {
+    index: false,
+    setHeaders: sandboxIfScriptable,
+  })(req, res, next);
 }
 
 module.exports = serveVaultFile;

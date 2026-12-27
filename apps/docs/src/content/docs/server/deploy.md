@@ -19,6 +19,8 @@ services:
       # match these to your host user (run: id)
       - PUID=1000
       - PGID=1000
+      # add any other host name or IP you open Ignis with, such as ignis.example.com
+      - ALLOWED_HOSTS=localhost
     volumes:
       - ./vaults:/vaults
       - ./data:/app/data
@@ -69,6 +71,8 @@ Local access over `http://localhost` works as is, but reaching Ignis over your L
 - [Treat your host as a secure origin](/docs/security/remote-access/#running-without-tls) without TLS, per browser.
 
 If you make Ignis available to external networks it is highly recommended that you put [Authentication](/docs/security/authentication/) in front.
+
+The compose file above only accepts requests for `localhost`, so that other websites cannot reach Ignis through your browser. To open Ignis by another address, such as your LAN IP or a domain, add it to [`ALLOWED_HOSTS`](/docs/security/hardening/#allowed-hosts).
 
 ## Configuration
 

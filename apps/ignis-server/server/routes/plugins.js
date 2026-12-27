@@ -1,4 +1,4 @@
-const express = require("express");
+const { createRouter } = require("../async-router");
 const {
   getDiscoveredPlugins,
   enablePluginForVault,
@@ -7,7 +7,7 @@ const {
 const { sanitizeError } = require("@ignis/server-core");
 const bootstrapCache = require("../cache");
 
-const router = express.Router();
+const router = createRouter();
 
 router.get("/", (req, res) => {
   res.json(getDiscoveredPlugins());

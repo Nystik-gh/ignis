@@ -1,3 +1,5 @@
+import { readPlatform } from "./util/platform.js";
+
 function nowNanoseconds() {
   return Math.floor(performance.now() * 1e6);
 }
@@ -17,7 +19,9 @@ hrtime.bigint = function () {
 };
 
 export const processShim = {
-  platform: "linux",
+  get platform() {
+    return readPlatform();
+  },
   version: "v24.22.1",
   versions: {
     electron: "43.8.9",

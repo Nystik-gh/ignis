@@ -15,6 +15,8 @@ export const systemPreferencesShim = {
     return Promise.resolve(true);
   },
 
+  getUserDefault(key, type) {},
+
   on() {},
   once() {},
   removeListener() {},

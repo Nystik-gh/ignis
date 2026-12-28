@@ -281,6 +281,7 @@ const currentWebContents = {
       });
   },
   replaceMisspelling(word) {},
+  showDefinitionForSelection() {},
 
   sendInputEvent(event) {
     dispatchInputEvent(event, this.getZoomFactor());

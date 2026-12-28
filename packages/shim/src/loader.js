@@ -9,6 +9,7 @@ import { installThemeColor } from "./integrations/theme-color.js";
 import { installPopoutOverrides } from "./guards/popout-guard.js";
 import { installExternalFilesOverrides } from "./guards/external-files-guard.js";
 import { installSystemTrashGuard } from "./guards/system-trash-guard.js";
+import { installIosAppGuard } from "./guards/ios-app-guard.js";
 import { initialize, getBootstrapVirtualPlugins } from "./init.js";
 import { fsShim } from "./fs/index.js";
 import { registerUI } from "./ui-registry.js";
@@ -104,6 +105,7 @@ extractObsidianModule()
     if (obsidian) {
       installPopoutOverrides(obsidian);
       installSystemTrashGuard(obsidian);
+      installIosAppGuard(obsidian);
       installExternalFilesOverrides(obsidian, window.app);
     }
 

@@ -27,6 +27,8 @@ import { utf8ByteLength } from "../util/utf8.js";
 import { createReadAhead } from "./read-ahead.js";
 import { isTextPath } from "./indexer-prefetch.js";
 
+const UNWATCHED_FOLDER = ".trash/";
+
 export function createFsPromises(metadataCache, contentCache, transport) {
   initWriteCoalescer(transport);
   initWriteDurability(transport, enqueue);
@@ -364,6 +366,11 @@ export function createFsPromises(metadataCache, contentCache, transport) {
       const resolved = resolvePath(path);
 
       if (metadataCache.has(resolved)) {
+        return;
+      }
+
+      if (resolved.startsWith(UNWATCHED_FOLDER)) {
+        await transport.access(resolved);
         return;
       }
 

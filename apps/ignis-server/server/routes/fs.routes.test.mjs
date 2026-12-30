@@ -815,3 +815,107 @@ describe("the fs routes' own 4xx answers carry a code", () => {
     });
   });
 });
+
+describe("rename across filesystems (EXDEV fallback)", () => {
+  const forceExdev = () =>
+    vi.spyOn(fs.promises, "rename").mockRejectedValue(
+      Object.assign(new Error("EXDEV: cross-device link not permitted"), {
+        code: "EXDEV",
+      }),
+    );
+
+  it("moves a file by copying it and removing the source", async () => {
+    fs.mkdirSync(abs("mount"));
+    fs.writeFileSync(abs("src.md"), "hello");
+
+    const spy = forceExdev();
+
+    try {
+      expect((await rename("src.md", "mount/src.md")).ok).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(onDisk("mount/src.md")).toBe("hello");
+    expect(exists("src.md")).toBe(false);
+  });
+
+  it("overwrites an existing destination file", async () => {
+    fs.mkdirSync(abs("mount"));
+    fs.writeFileSync(abs("src.md"), "new");
+    fs.writeFileSync(abs("mount/dst.md"), "old");
+
+    const spy = forceExdev();
+
+    try {
+      expect((await rename("src.md", "mount/dst.md")).ok).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(onDisk("mount/dst.md")).toBe("new");
+    expect(exists("src.md")).toBe(false);
+  });
+
+  it("moves a directory subtree", async () => {
+    await writeFile("src/deep/note.md", "note");
+    await mkdir("src/empty");
+
+    const spy = forceExdev();
+
+    try {
+      expect((await rename("src", "dst")).ok).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(onDisk("dst/deep/note.md")).toBe("note");
+    expect(fs.statSync(abs("dst/empty")).isDirectory()).toBe(true);
+    expect(exists("src")).toBe(false);
+  });
+
+  it("keeps the source when the destination directory is not empty", async () => {
+    fs.mkdirSync(abs("src"));
+    fs.writeFileSync(abs("src/a.md"), "a");
+    fs.mkdirSync(abs("dst"));
+    fs.writeFileSync(abs("dst/keep.md"), "keep");
+
+    const spy = forceExdev();
+    let body;
+
+    try {
+      const res = await rename("src", "dst");
+
+      expect(res.status).toBe(500);
+      body = await res.json();
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(body.code).toBe("ENOTEMPTY");
+    expect(onDisk("src/a.md")).toBe("a");
+    expect(onDisk("dst/keep.md")).toBe("keep");
+  });
+
+  it("does not fall back for errors other than EXDEV", async () => {
+    fs.writeFileSync(abs("src.md"), "hello");
+
+    const spy = vi
+      .spyOn(fs.promises, "rename")
+      .mockRejectedValue(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+    let body;
+
+    try {
+      const res = await rename("src.md", "dst.md");
+
+      expect(res.status).toBe(500);
+      body = await res.json();
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(body.code).toBe("EACCES");
+    expect(exists("src.md")).toBe(true);
+    expect(exists("dst.md")).toBe(false);
+  });
+});

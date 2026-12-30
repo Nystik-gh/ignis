@@ -156,6 +156,136 @@ function guardPath(req, res, source = "query") {
   return resolved;
 }
 
+function fsError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+async function preserveTimes(dest, stat) {
+  await fs.promises.utimes(dest, stat.atime, stat.mtime).catch(() => {});
+}
+
+async function copyEntryCrossDevice(src, dest, stat) {
+  if (stat.isDirectory()) {
+    await fs.promises.mkdir(dest);
+
+    for (const name of await fs.promises.readdir(src)) {
+      const child = path.join(src, name);
+
+      await copyEntryCrossDevice(
+        child,
+        path.join(dest, name),
+        await fs.promises.lstat(child),
+      );
+    }
+
+    await preserveTimes(dest, stat);
+    return;
+  }
+
+  if (stat.isSymbolicLink()) {
+    await fs.promises.symlink(await fs.promises.readlink(src), dest);
+    return;
+  }
+
+  if (stat.isFile()) {
+    await fs.promises.copyFile(src, dest);
+    await preserveTimes(dest, stat);
+    return;
+  }
+
+  throw fsError("ENOTSUP", `Cannot move special file across filesystems: ${src}`);
+}
+
+// fs.rename fails with EXDEV across filesystems such as an rclone FUSE mount.
+// Fall back to copying the entry, then removing the source, matching rename's
+// behavior for files, directories, and existing destinations.
+async function moveAcrossDevices(src, dest) {
+  const srcStat = await fs.promises.lstat(src);
+  const destStat = await fs.promises.lstat(dest).catch((e) => {
+    if (e.code === "ENOENT") {
+      return null;
+    }
+
+    throw e;
+  });
+
+  if (srcStat.isDirectory()) {
+    if (destStat && !destStat.isDirectory()) {
+      throw fsError(
+        "ENOTDIR",
+        `ENOTDIR: not a directory, rename '${src}' -> '${dest}'`,
+      );
+    }
+
+    if (destStat) {
+      const entries = await fs.promises.readdir(dest);
+
+      if (entries.length > 0) {
+        throw fsError(
+          "ENOTEMPTY",
+          `ENOTEMPTY: directory not empty, rename '${src}' -> '${dest}'`,
+        );
+      }
+
+      await fs.promises.rmdir(dest);
+    }
+
+    try {
+      await copyEntryCrossDevice(src, dest, srcStat);
+    } catch (e) {
+      await fs.promises
+        .rm(dest, { recursive: true, force: true })
+        .catch(() => {});
+      throw e;
+    }
+  } else {
+    if (destStat?.isDirectory()) {
+      throw fsError(
+        "EISDIR",
+        `EISDIR: illegal operation on a directory, rename '${src}' -> '${dest}'`,
+      );
+    }
+
+    if (srcStat.isSymbolicLink()) {
+      if (destStat) {
+        await fs.promises.unlink(dest);
+      }
+
+      await fs.promises.symlink(await fs.promises.readlink(src), dest);
+    } else if (srcStat.isFile()) {
+      try {
+        await fs.promises.copyFile(src, dest);
+        await preserveTimes(dest, srcStat);
+      } catch (e) {
+        if (!destStat) {
+          await fs.promises.unlink(dest).catch(() => {});
+        }
+
+        throw e;
+      }
+    } else {
+      throw fsError(
+        "ENOTSUP",
+        `Cannot move special file across filesystems: ${src}`,
+      );
+    }
+  }
+
+  await fs.promises.rm(src, { recursive: true, force: false });
+}
+
+async function renameEntry(oldPath, newPath) {
+  try {
+    await fs.promises.rename(oldPath, newPath);
+  } catch (e) {
+    if (e.code !== "EXDEV") {
+      throw e;
+    }
+
+    await moveAcrossDevices(oldPath, newPath);
+  }
+}
+
 // GET /api/fs/stat?path=...
 router.get("/stat", async (req, res) => {
   const resolved = guardPath(req, res);
@@ -381,7 +511,7 @@ router.post("/rename", async (req, res) => {
     await flushPendingSubtree(oldResolved);
     // Drop the destination's buffer so a stale write cannot land on the renamed file.
     await supersedePending(newResolved, () =>
-      fs.promises.rename(oldResolved, newResolved),
+      renameEntry(oldResolved, newResolved),
     );
 
     res.json({ ok: true });

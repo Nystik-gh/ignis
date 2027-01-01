@@ -4,9 +4,16 @@ export function installEmulateMobile() {
   if (window.innerWidth < 600) {
     localStorage.setItem("EmulateMobile", "true");
     stripEmulateMobileClass();
+    installLaunchUrlStub();
   } else {
     localStorage.removeItem("EmulateMobile");
   }
+}
+
+function installLaunchUrlStub() {
+  window.Capacitor = {
+    Plugins: { App: { getLaunchUrl: async () => undefined } },
+  };
 }
 
 // The emulate-mobile class only gates plugin requires.

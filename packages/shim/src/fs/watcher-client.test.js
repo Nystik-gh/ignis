@@ -310,6 +310,71 @@ describe("watcher-client revision channel", () => {
     expect(d.transport.fetchTree).toHaveBeenCalledWith('"a-1"');
   });
 
+  describe("while a resync is pending", () => {
+    const openSocket = (d) => d.wsClient.onOpen.mock.calls[0][0]();
+    const tree = {
+      "missed.md": { type: "file", size: 3, mtime: 1, ctime: 1 },
+    };
+
+    it("ignores a revision announced between the socket open and the resync", async () => {
+      const d = atRevision('"a-1"');
+
+      openSocket(d);
+      handlerOf(d, "revision")({ etag: '"a-3"' });
+      await vi.advanceTimersByTimeAsync(RESYNC_DEBOUNCE_MS);
+
+      expect(d.transport.fetchTree).toHaveBeenCalledWith('"a-1"');
+    });
+
+    it("adopts a revision again once the resync has completed", async () => {
+      const d = atRevision('"a-1"');
+
+      openSocket(d);
+      await vi.advanceTimersByTimeAsync(RESYNC_DEBOUNCE_MS);
+      handlerOf(d, "revision")({ etag: '"a-2"' });
+      openSocket(d);
+      await vi.advanceTimersByTimeAsync(RESYNC_DEBOUNCE_MS);
+
+      expect(d.transport.fetchTree).toHaveBeenLastCalledWith('"a-2"');
+    });
+
+    it("ignores a revision after a failed resync", async () => {
+      const d = atRevision('"a-1"');
+
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      d.transport.fetchTree.mockRejectedValueOnce(new Error("offline"));
+
+      openSocket(d);
+      await vi.advanceTimersByTimeAsync(RESYNC_DEBOUNCE_MS);
+      handlerOf(d, "revision")({ etag: '"a-3"' });
+      openSocket(d);
+      await vi.advanceTimersByTimeAsync(RESYNC_DEBOUNCE_MS);
+
+      expect(d.transport.fetchTree).toHaveBeenLastCalledWith('"a-1"');
+    });
+
+    it("ignores a revision when the socket reopened during the resync", async () => {
+      const d = atRevision('"a-1"');
+      let answer;
+
+      d.transport.fetchTree.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+
+      openSocket(d);
+      await vi.advanceTimersByTimeAsync(RESYNC_DEBOUNCE_MS);
+      openSocket(d);
+      answer({ tree, etag: '"a-2"' });
+      await vi.advanceTimersByTimeAsync(0);
+      handlerOf(d, "revision")({ etag: '"a-4"' });
+      await vi.advanceTimersByTimeAsync(RESYNC_DEBOUNCE_MS);
+
+      expect(d.transport.fetchTree).toHaveBeenLastCalledWith('"a-2"');
+    });
+  });
+
   it("resyncs at once on a replacement, even at the revision it holds", () => {
     const d = atRevision('"a-1"');
 

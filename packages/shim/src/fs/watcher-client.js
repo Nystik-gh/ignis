@@ -172,6 +172,8 @@ export function createWatcherClient(
   wsClient.subscribe("deleted", fromSocket(handleDeleted));
 
   let treeEtag = null;
+  let resyncsRequested = 0;
+  let resyncsCompleted = 0;
 
   function setTreeEtag(etag) {
     treeEtag = etag;
@@ -231,7 +233,16 @@ export function createWatcherClient(
     return skippedEntry;
   }
 
+  function isResyncPending() {
+    return resyncsCompleted < resyncsRequested;
+  }
+
+  function completeResyncs(requestedAtStart) {
+    resyncsCompleted = Math.max(resyncsCompleted, requestedAtStart);
+  }
+
   async function resync() {
+    const requestedAtStart = resyncsRequested;
     const appliedBefore = appliedEvents;
     const sentOpsBefore = sentOpCount();
     let result;
@@ -244,6 +255,7 @@ export function createWatcherClient(
     }
 
     if (result.notModified) {
+      completeResyncs(requestedAtStart);
       return;
     }
 
@@ -259,6 +271,7 @@ export function createWatcherClient(
     if (!skippedEntry) {
       treeEtag = result.etag;
       followUpResyncs = 0;
+      completeResyncs(requestedAtStart);
       return;
     }
 
@@ -273,6 +286,8 @@ export function createWatcherClient(
   let followUpResyncs = 0;
 
   function scheduleResync() {
+    resyncsRequested += 1;
+
     if (resyncTimer) {
       clearTimeout(resyncTimer);
     }
@@ -288,7 +303,9 @@ export function createWatcherClient(
   const metadataChannel = wsClient.channel(METADATA_CHANNEL);
 
   metadataChannel.subscribe("revision", (msg) => {
-    treeEtag = msg.etag;
+    if (!isResyncPending()) {
+      treeEtag = msg.etag;
+    }
   });
 
   metadataChannel.subscribe("replaced", () => {
@@ -297,6 +314,7 @@ export function createWatcherClient(
       resyncTimer = null;
     }
 
+    resyncsRequested += 1;
     resync();
   });
 
